@@ -1,0 +1,8 @@
+Hinweise zu Fremdbestandteilen / Third-party notices
+
+CT-Extension
+  Die Oberflaeche (web/) verwendet nur die Funktionen des Browsers. Es werden keine fremden
+  Bibliotheken mitgeliefert.
+
+Nur fuer die Entwicklung (nicht Teil der ausgelieferten Extension)
+  Derzeit keine. Neue Abhaengigkeiten werden hier mit ihrer Lizenz eingetragen.
