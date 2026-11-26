@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CT Führungszeugnis</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="kopf">
+        <h1>Führungszeugnisse</h1>
+        <span id="version" class="version"></span>
+        <span id="testHinweis" class="test-hinweis hidden">TEST-Gruppen</span>
+        <button id="aktualisieren" type="button">Aktualisieren</button>
+      </header>
+
+      <p id="status" class="status">Daten werden geladen …</p>
+      <p id="fehler" class="fehler hidden"></p>
+
+      <section id="inhalt" class="hidden">
+        <div id="zaehler" class="zaehler"></div>
+
+        <div class="filter">
+          <label>
+            Stufe
+            <select id="filterStufe"></select>
+          </label>
+          <label><input type="checkbox" id="filterWartet" /> wartet länger als 3 Wochen</label>
+          <label><input type="checkbox" id="filterLaeuftAb" /> läuft dieses Jahr ab</label>
+          <label><input type="checkbox" id="filterOhneJahr" /> ohne Jahr</label>
+          <input type="search" id="filterSuche" placeholder="Name suchen" />
+        </div>
+
+        <p id="anzahl" class="anzahl"></p>
+
+        <table id="tabelle">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Stufe</th>
+              <th>seit</th>
+              <th>Jahr letztes FZ</th>
+              <th>gültig bis</th>
+              <th>Hinweise</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </section>
+    </div>
+    <script src="einstellungen.js"></script>
+    <script src="ct-daten.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Schein-CT-Server für automatische Tests.
+
+Beantwortet die API-Anfragen der Extension mit festen Testdaten und bettet die gebaute
+Extension so ein, wie CT es tut (nur der Inhalt der index.html, <base href="/">, eigene
+Menüleiste). Merkt sich die HTTP-Methoden aller Anfragen (abrufbar unter /_test/requests),
+damit die Tests prüfen können, dass die Extension nur lesend zugreift.
+
+Die Daten hängen vom heutigen Datum ab, damit „seit“, „wartet lange“ und „läuft dieses
+Jahr ab“ in jedem Jahr gleich ausfallen:
+
+  1 Anna Aktuell    Stufe 5, FZ vor 1 Jahr
+  2 Ben Bald        Stufe 5, FZ vor 5 Jahren      → läuft dieses Jahr ab
+  3 Clara Neu       Stufe 2 seit 2 Tagen, kein FZ
+  4 David Wartet    Stufe 3 seit 30 Tagen         → wartet lange
+  5 Eva Post        Stufe 4 seit 5 Tagen
+  6 Felix Ohne      nur Stufe 1                   → ohne Stufe
+  7 Greta Doppelt   Stufe 3 und 4                 → Hinweis „mehrere Stufen“
+  8 Hans Weg        Stufe 5, nicht in Stufe 1     → Hinweis; FZ vor 7 Jahren (abgelaufen)
+  9 Ina Alt         Stufe 5, FZ vor 3 Jahren, zweistellig gespeichert (z. B. „23“)
+"""
+import json, os, re, sys
+from datetime import date, timedelta
+from pathlib import Path
+from urllib.parse import urlparse, parse_qs
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+SESSION_COOKIE = "ct_session=angemeldet"
+EXT_DIR = os.environ.get("CTFZ_EXT_DIR")
+KUERZEL = "fuehrungszeugnis"
+TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css"}
+# Wie in web/einstellungen.js
+STUFE_GRUPPE = {1: 2392, 2: 2395, 3: 2398, 4: 2401, 5: 2404}
+SEITENGROESSE = 3  # klein, damit das seitenweise Laden getestet wird
+
+HEUTE = date.today()
+J = HEUTE.year
+
+
+def tage_her(n):
+    return (HEUTE - timedelta(days=n)).isoformat()
+
+
+PERSONEN = {
+    1: ("Anna", "Aktuell", J - 1),
+    2: ("Ben", "Bald", J - 5),
+    3: ("Clara", "Neu", None),
+    4: ("David", "Wartet", J - 2),
+    5: ("Eva", "Post", None),
+    6: ("Felix", "Ohne", None),
+    7: ("Greta", "Doppelt", None),
+    8: ("Hans", "Weg", J - 7),
+    9: ("Ina", "Alt", f"{(J - 3) % 100:02d}"),  # zweistellig gespeichert
+}
+# Stufe → [(Person, seit)]
+MITGLIEDER = {
+    1: [(p, tage_her(400)) for p in (1, 2, 3, 4, 5, 6, 7, 9)],
+    2: [(3, tage_her(2))],
+    3: [(4, tage_her(30)), (7, tage_her(10))],
+    4: [(5, tage_her(5)), (7, tage_her(3))],
+    5: [(1, tage_her(300)), (2, tage_her(1500)), (8, tage_her(2000)), (9, tage_her(900))],
+}
+REQUESTS = []
+
+
+def mitglied(pid, seit, gid):
+    vn, nn, _ = PERSONEN[pid]
+    return {
+        "id": pid * 1000 + gid,
+        "personId": pid,
+        "groupMemberStatus": "active",
+        "groupTypeRoleId": 29,
+        "memberStartDate": seit,
+        "person": {
+            "domainType": "person",
+            "domainIdentifier": str(pid),
+            "title": f"{vn} {nn}",
+            "frontendUrl": f"/?q=churchdb#/PersonView/searchEntry:#{pid}",
+            "domainAttributes": {"firstName": vn, "lastName": nn},
+        },
+    }
+
+
+def person(pid):
+    vn, nn, fz = PERSONEN[pid]
+    return {"id": pid, "firstName": vn, "lastName": nn, "jahr_letztes_f_hrungszeugnis": fz}
+
+
+def seite(daten, qs):
+    groesse = min(int(qs.get("limit", ["10"])[0]), SEITENGROESSE)
+    nr = int(qs.get("page", ["1"])[0])
+    letzte = max(1, -(-len(daten) // groesse))
+    return {
+        "data": daten[(nr - 1) * groesse : nr * groesse],
+        "meta": {"pagination": {"total": len(daten), "current": nr, "lastPage": letzte}},
+    }
+
+
+class Handler(BaseHTTPRequestHandler):
+    def _send(self, code, obj):
+        b = json.dumps(obj, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def _record(self):
+        u = urlparse(self.path)
+        if not u.path.startswith("/_test"):
+            REQUESTS.append({"method": self.command, "path": u.path})
+        return u.path, parse_qs(u.query)
+
+    def do_GET(self):
+        path, qs = self._record()
+        if path == "/_test/requests":
+            return self._send(200, REQUESTS)
+        if EXT_DIR and path.startswith(f"/ccm/{KUERZEL}/assets/"):
+            return self._file(path[len(f"/ccm/{KUERZEL}/") :])
+        if EXT_DIR and path.startswith(f"/ccm/{KUERZEL}"):
+            return self._ct_page()
+        angemeldet = SESSION_COOKIE in (self.headers.get("Cookie") or "")
+        if path == "/api/whoami":
+            if not angemeldet:  # wie CT: ohne Anmeldung ein anonymer Benutzer
+                return self._send(200, {"data": {"id": -1, "lastName": "Anonymous"}})
+            return self._send(200, {"data": {"id": 99, "firstName": "Test", "lastName": "Nutzer"}})
+        if not angemeldet:
+            return self._send(401, {"message": "Unauthorized"})
+        m = re.fullmatch(r"/api/groups/(\d+)/members", path)
+        if m:
+            gid = int(m.group(1))
+            stufe = next((s for s, g in STUFE_GRUPPE.items() if g == gid), None)
+            if stufe is None:
+                return self._send(404, {"message": "Not found"})
+            return self._send(200, seite([mitglied(p, s, gid) for p, s in MITGLIEDER[stufe]], qs))
+        if path == "/api/persons":
+            ids = [int(i) for i in qs.get("ids[]", [])]
+            return self._send(200, seite([person(i) for i in ids if i in PERSONEN], qs))
+        self._send(404, {"message": "Not found"})
+
+    def _ct_page(self):
+        """Ahmt nach, wie CT eine Extension einbettet."""
+        html = (Path(EXT_DIR) / "index.html").read_text(encoding="utf-8")
+        body = html[html.index("<body>") + 6 : html.index("</body>")]
+        body = re.sub(r"<style.*?</style>", "", body, flags=re.S)
+        page = (
+            '<!doctype html><html lang="de"><head><meta charset="utf-8"><base href="/">'
+            "<title>CT</title></head><body>"
+            '<nav id="ct-nav"><h1 class="ct-title">Gemeinde</h1>'
+            '<button class="ct-btn">Personen</button><table class="ct-table"><tr><td>x</td></tr></table></nav>'
+            '<div id="app">' + body + "</div></body></html>"
+        ).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(page)))
+        self.end_headers()
+        self.wfile.write(page)
+
+    def _file(self, rel):
+        base = Path(EXT_DIR).resolve()
+        f = (base / rel).resolve()
+        if base not in f.parents or not f.is_file():
+            return self._send(404, {"message": "Not found"})
+        b = f.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", TYPES.get(f.suffix, "application/octet-stream"))
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def do_POST(self):
+        self._record()
+        self._send(405, {"message": "nicht erlaubt"})
+
+    do_PUT = do_PATCH = do_DELETE = do_POST
+
+    def log_message(self, *a):
+        pass
+
+
+if __name__ == "__main__":
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8799
+    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    print(f"Schein-CT läuft auf http://127.0.0.1:{port}", flush=True)
+    srv.serve_forever()
