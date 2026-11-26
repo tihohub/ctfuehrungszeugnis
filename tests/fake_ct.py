@@ -3,8 +3,15 @@
 
 Beantwortet die API-Anfragen der Extension mit festen Testdaten und bettet die gebaute
 Extension so ein, wie CT es tut (nur der Inhalt der index.html, <base href="/">, eigene
-Menüleiste). Merkt sich die HTTP-Methoden aller Anfragen (abrufbar unter /_test/requests),
-damit die Tests prüfen können, dass die Extension nur lesend zugreift.
+Menüleiste). Merkt sich alle Anfragen (abrufbar unter /_test/requests), damit die Tests
+prüfen können, was die Extension liest und schreibt. /_test/reset stellt die Testdaten
+wieder her.
+
+Änderungen wie in CT: Aufnahme in eine Gruppe (PUT …/members/{id}) und Personenfeld setzen
+(PATCH /persons/{id}), jeweils nur mit CSRF-Token aus /csrftoken. Geschrieben werden darf
+nur in die Stufen 3–5. Die automatischen Gruppenregeln werden nachgeahmt: Wer in eine
+höhere Stufe kommt, fällt aus den niedrigeren Stufen 2–4 heraus. Bei Greta (7) lehnt der
+Schein-CT das Setzen des Personenfelds ab (fehlende Berechtigung).
 
 Die Daten hängen vom heutigen Datum ab, damit „seit“, „wartet lange“ und „läuft dieses
 Jahr ab“ in jedem Jahr gleich ausfallen:
@@ -19,7 +26,7 @@ Jahr ab“ in jedem Jahr gleich ausfallen:
   8 Hans Weg        Stufe 5, nicht in Stufe 1     → Hinweis; FZ vor 7 Jahren (abgelaufen)
   9 Ina Alt         Stufe 5, FZ vor 3 Jahren, zweistellig gespeichert (z. B. „23“)
 """
-import json, os, re, sys
+import copy, json, os, re, sys
 from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
@@ -32,6 +39,9 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": 
 # Wie in web/einstellungen.js
 STUFE_GRUPPE = {1: 2392, 2: 2395, 3: 2398, 4: 2401, 5: 2404}
 SEITENGROESSE = 3  # klein, damit das seitenweise Laden getestet wird
+CSRF = "csrf-test-token"
+FELD = "jahr_letztes_f_hrungszeugnis"
+FELD_GESPERRT = {7}  # Personen, deren FZ-Feld nicht bearbeitet werden darf
 
 HEUTE = date.today()
 J = HEUTE.year
@@ -61,6 +71,14 @@ MITGLIEDER = {
     5: [(1, tage_her(300)), (2, tage_her(1500)), (8, tage_her(2000)), (9, tage_her(900))],
 }
 REQUESTS = []
+ANFANG = copy.deepcopy((PERSONEN, MITGLIEDER))
+
+
+def zuruecksetzen():
+    p, m = copy.deepcopy(ANFANG)
+    PERSONEN.clear(); PERSONEN.update(p)
+    MITGLIEDER.clear(); MITGLIEDER.update(m)
+    REQUESTS.clear()
 
 
 def mitglied(pid, seit, gid):
@@ -107,14 +125,26 @@ class Handler(BaseHTTPRequestHandler):
 
     def _record(self):
         u = urlparse(self.path)
+        body = None
+        if self.command in ("POST", "PUT", "PATCH"):
+            n = int(self.headers.get("Content-Length") or 0)
+            raw = self.rfile.read(n) if n else b""
+            try:
+                body = json.loads(raw or b"null")
+            except ValueError:
+                body = None
         if not u.path.startswith("/_test"):
-            REQUESTS.append({"method": self.command, "path": u.path})
-        return u.path, parse_qs(u.query)
+            REQUESTS.append({"method": self.command, "path": u.path, "body": body,
+                             "csrf": self.headers.get("CSRF-Token")})
+        return u.path, parse_qs(u.query), body
 
     def do_GET(self):
-        path, qs = self._record()
+        path, qs, _ = self._record()
         if path == "/_test/requests":
             return self._send(200, REQUESTS)
+        if path == "/_test/reset":
+            zuruecksetzen()
+            return self._send(200, {"ok": True})
         if EXT_DIR and path.startswith(f"/ccm/{KUERZEL}/assets/"):
             return self._file(path[len(f"/ccm/{KUERZEL}/") :])
         if EXT_DIR and path.startswith(f"/ccm/{KUERZEL}"):
@@ -126,6 +156,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"data": {"id": 99, "firstName": "Test", "lastName": "Nutzer"}})
         if not angemeldet:
             return self._send(401, {"message": "Unauthorized"})
+        if path == "/api/csrftoken":
+            return self._send(200, {"data": CSRF})
         m = re.fullmatch(r"/api/groups/(\d+)/members", path)
         if m:
             gid = int(m.group(1))
@@ -168,11 +200,56 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b)
 
+    def _schreib_pruefung(self):
+        if SESSION_COOKIE not in (self.headers.get("Cookie") or ""):
+            self._send(401, {"message": "Unauthorized"})
+            return False
+        if self.headers.get("CSRF-Token") != CSRF:
+            self._send(403, {"message": "CSRF-Token fehlt oder ist falsch"})
+            return False
+        return True
+
+    def do_PUT(self):
+        path, _, body = self._record()
+        if not self._schreib_pruefung():
+            return
+        m = re.fullmatch(r"/api/groups/(\d+)/members/(\d+)", path)
+        if not m:
+            return self._send(404, {"message": "Not found"})
+        gid, pid = int(m.group(1)), int(m.group(2))
+        stufe = next((s for s, g in STUFE_GRUPPE.items() if g == gid), None)
+        if stufe not in (3, 4, 5):
+            return self._send(403, {"message": "Forbidden to add a group member"})
+        if pid not in PERSONEN:
+            return self._send(404, {"message": "Person not found"})
+        if all(p != pid for p, _ in MITGLIEDER[stufe]):
+            MITGLIEDER[stufe].append((pid, HEUTE.isoformat()))
+        # Gruppenregeln nachahmen: aus den niedrigeren Stufen 2–4 fällt die Person heraus
+        for tiefer in range(2, stufe):
+            MITGLIEDER[tiefer] = [(p, s) for p, s in MITGLIEDER[tiefer] if p != pid]
+        self._send(200, {"data": mitglied(pid, HEUTE.isoformat(), gid)})
+
+    def do_PATCH(self):
+        path, _, body = self._record()
+        if not self._schreib_pruefung():
+            return
+        m = re.fullmatch(r"/api/persons/(\d+)", path)
+        if not m or int(m.group(1)) not in PERSONEN:
+            return self._send(404, {"message": "Not found"})
+        pid = int(m.group(1))
+        if not isinstance(body, dict) or set(body) != {FELD}:
+            return self._send(400, {"message": "unerwartete Felder"})
+        if pid in FELD_GESPERRT:
+            return self._send(403, {"message": f"Forbidden to edit the field {FELD}"})
+        vn, nn, _ = PERSONEN[pid]
+        PERSONEN[pid] = (vn, nn, body[FELD])
+        self._send(200, {"data": person(pid)})
+
     def do_POST(self):
         self._record()
         self._send(405, {"message": "nicht erlaubt"})
 
-    do_PUT = do_PATCH = do_DELETE = do_POST
+    do_DELETE = do_POST
 
     def log_message(self, *a):
         pass

@@ -1,11 +1,10 @@
 // CT Führungszeugnis – Anzeige und Bedienung
-//
-// Version 0.x zeigt nur an (keine Änderungen in CT).
 
 const VERSION = "__CT_VERSION__";
 
 const $ = (id) => document.getElementById(id);
 let ZEILEN = [];
+const AUSWAHL = new Set(); // ausgewählte Personen (IDs)
 
 function heuteText() {
   const d = new Date();
@@ -64,16 +63,37 @@ function zeigeZaehler() {
   if (z.ohne) knopf("ohne", "ohne Stufe", z.ohne);
 }
 
+function ausgewaehlteZeilen() {
+  return ZEILEN.filter((r) => AUSWAHL.has(r.personId));
+}
+
+function zeigeAuswahl() {
+  const gewaehlt = ausgewaehlteZeilen();
+  $("auswahl").textContent = `${gewaehlt.length} ausgewählt`;
+  $("btnGemeldet").disabled = !gewaehlt.some((r) => aktionMoeglich("gemeldet", r));
+  $("btnEingesehen").disabled = !gewaehlt.some((r) => aktionMoeglich("eingesehen", r));
+  const sichtbar = filtern(ZEILEN, filterWerte());
+  const alle = $("alleAuswaehlen");
+  alle.checked = sichtbar.length > 0 && sichtbar.every((r) => AUSWAHL.has(r.personId));
+}
+
 function zeigeTabelle() {
   const zeilen = filtern(ZEILEN, filterWerte());
   const tbody = $("tabelle").querySelector("tbody");
   tbody.replaceChildren();
   for (const r of zeilen) {
+    const wahl = el("input", { type: "checkbox", class: "wahl", title: "auswählen" });
+    wahl.checked = AUSWAHL.has(r.personId);
+    wahl.addEventListener("change", () => {
+      if (wahl.checked) AUSWAHL.add(r.personId);
+      else AUSWAHL.delete(r.personId);
+      zeigeAuswahl();
+    });
     const name = r.url
       ? el("a", { href: r.url, target: "_blank", rel: "noopener", text: r.name })
       : r.name;
     const seit = r.seit
-      ? `${datumDeutsch(r.seit)} (${r.tage} ${r.tage === 1 ? "Tag" : "Tage"})`
+      ? `${datumDeutsch(r.seit)} (${r.tage === 0 ? "heute" : `${r.tage} ${r.tage === 1 ? "Tag" : "Tage"}`})`
       : "";
     const merkmale = [...r.hinweise];
     if (r.wartetLange) merkmale.unshift("wartet lange");
@@ -82,6 +102,7 @@ function zeigeTabelle() {
     const tr = el(
       "tr",
       { "data-person": String(r.personId), class: r.hinweise.length ? "warnung" : "" },
+      el("td", {}, wahl),
       el("td", {}, name),
       el("td", { text: stufenName(r.stufe) }),
       el("td", { text: seit }),
@@ -92,12 +113,20 @@ function zeigeTabelle() {
     tbody.append(tr);
   }
   $("anzahl").textContent = `${zeilen.length} von ${ZEILEN.length} Personen`;
+  zeigeAuswahl();
 }
 
 function fehler(text) {
   $("status").classList.add("hidden");
   $("fehler").textContent = text;
   $("fehler").classList.remove("hidden");
+}
+
+function meldung(text, fehlerhaft = false) {
+  const m = $("meldung");
+  m.textContent = text;
+  m.classList.toggle("fehlerhaft", fehlerhaft);
+  m.classList.toggle("hidden", !text);
 }
 
 async function laden() {
@@ -112,6 +141,7 @@ async function laden() {
     }
     const { mitglieder, personen } = await ladeDaten(EINSTELLUNGEN);
     ZEILEN = aufbereiten(EINSTELLUNGEN, mitglieder, personen, heuteText());
+    for (const id of [...AUSWAHL]) if (!ZEILEN.some((r) => r.personId === id)) AUSWAHL.delete(id);
     zeigeZaehler();
     zeigeTabelle();
     $("status").classList.add("hidden");
@@ -121,9 +151,61 @@ async function laden() {
   }
 }
 
+// Führt eine Aktion für alle passenden ausgewählten Personen aus, nach Rückfrage
+async function ausfuehren(aktion, frage, schritt) {
+  const betroffen = ausgewaehlteZeilen().filter((r) => aktionMoeglich(aktion, r));
+  if (!betroffen.length) return;
+  const namen = betroffen.slice(0, 10).map((r) => "• " + r.name);
+  if (betroffen.length > 10) namen.push(`… und ${betroffen.length - 10} weitere`);
+  if (!confirm(`${frage}\n\n${namen.join("\n")}`)) return;
+
+  $("btnGemeldet").disabled = $("btnEingesehen").disabled = true;
+  meldung("Wird gespeichert …");
+  const fehlerListe = [];
+  let ok = 0;
+  for (const r of betroffen) {
+    try {
+      await schritt(r);
+      ok += 1;
+      AUSWAHL.delete(r.personId);
+    } catch (e) {
+      fehlerListe.push(`${r.name}: ${e.message}`);
+    }
+  }
+  await laden();
+  const text = `${ok} von ${betroffen.length} Personen gespeichert.`;
+  meldung(fehlerListe.length ? `${text} Fehler: ${fehlerListe.join(" · ")}` : text, fehlerListe.length > 0);
+}
+
+function gemeldet() {
+  return ausfuehren(
+    "gemeldet",
+    "Diese Personen als „bei EC West gemeldet“ eintragen (Stufe 3)?",
+    (r) => inStufeAufnehmen(EINSTELLUNGEN, 3, r.personId),
+  );
+}
+
+function eingesehen() {
+  const jahr = Number($("fzJahr").value);
+  if (!Number.isInteger(jahr) || jahr < 1990 || jahr > new Date().getFullYear()) {
+    meldung("Bitte ein gültiges Jahr des Führungszeugnisses eingeben.", true);
+    return;
+  }
+  return ausfuehren(
+    "eingesehen",
+    `Für diese Personen „FZ eingesehen“ mit Jahr ${jahr} eintragen (Stufe 5)?`,
+    async (r) => {
+      // Erst das Jahr, dann die Stufe: Scheitert das Jahr, bleibt die Stufe unverändert
+      await fzJahrSetzen(EINSTELLUNGEN, r.personId, jahr);
+      if (r.stufe !== 5) await inStufeAufnehmen(EINSTELLUNGEN, 5, r.personId);
+    },
+  );
+}
+
 function start() {
   $("version").textContent = VERSION.startsWith("__") ? "Entwicklungsversion" : VERSION;
   $("testHinweis").classList.toggle("hidden", !EINSTELLUNGEN.test);
+  $("fzJahr").value = String(new Date().getFullYear());
   const sel = $("filterStufe");
   sel.append(el("option", { value: "alle", text: "alle" }));
   for (const s of EINSTELLUNGEN.stufen)
@@ -132,7 +214,19 @@ function start() {
   for (const id of ["filterStufe", "filterWartet", "filterLaeuftAb", "filterOhneJahr"])
     $(id).addEventListener("change", zeigeTabelle);
   $("filterSuche").addEventListener("input", zeigeTabelle);
-  $("aktualisieren").addEventListener("click", laden);
+  $("alleAuswaehlen").addEventListener("change", () => {
+    for (const r of filtern(ZEILEN, filterWerte())) {
+      if ($("alleAuswaehlen").checked) AUSWAHL.add(r.personId);
+      else AUSWAHL.delete(r.personId);
+    }
+    zeigeTabelle();
+  });
+  $("aktualisieren").addEventListener("click", () => {
+    meldung("");
+    laden();
+  });
+  $("btnGemeldet").addEventListener("click", gemeldet);
+  $("btnEingesehen").addEventListener("click", eingesehen);
   laden();
 }
 

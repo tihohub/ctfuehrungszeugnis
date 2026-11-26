@@ -34,9 +34,22 @@
 
         <p id="anzahl" class="anzahl"></p>
 
+        <div id="aktionen" class="aktionen">
+          <span id="auswahl">0 ausgewählt</span>
+          <button id="btnGemeldet" type="button" disabled>Bei EC West gemeldet</button>
+          <span class="trenner"></span>
+          <label>
+            Jahr
+            <input type="number" id="fzJahr" min="1990" max="2100" step="1" />
+          </label>
+          <button id="btnEingesehen" type="button" disabled>FZ eingesehen</button>
+        </div>
+        <p id="meldung" class="meldung hidden"></p>
+
         <table id="tabelle">
           <thead>
             <tr>
+              <th><input type="checkbox" id="alleAuswaehlen" title="alle angezeigten auswählen" /></th>
               <th>Name</th>
               <th>Stufe</th>
               <th>seit</th>

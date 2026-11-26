@@ -1,8 +1,8 @@
-// CT Führungszeugnis – Datenabruf und Datenaufbereitung
+// CT Führungszeugnis – Datenabruf, Änderungen und Datenaufbereitung
 //
-// Einzige Stelle mit Anfragen an CT. Version 0.x greift nur lesend zu (GET).
-// Die Extension läuft innerhalb von CT (Adresse /ccm/…) und nutzt die Anmeldung des
-// Nutzers in CT. Ein Login-Token ist nicht nötig.
+// Einzige Stelle mit Anfragen an CT. Die Extension läuft innerhalb von CT (Adresse /ccm/…)
+// und nutzt die Anmeldung des Nutzers in CT. Ein Login-Token ist nicht nötig.
+// Geschrieben wird nur in die Stufen 3–5 und in das FZ-Personenfeld (siehe AGENTS.md).
 
 // ---- Anfragen an CT ----
 
@@ -59,6 +59,74 @@ async function ladeDaten(einstellungen) {
     personen.push(...(await ctGetAll(`/persons?${q}`)));
   }
   return { mitglieder, personen };
+}
+
+// ---- Änderungen in CT ----
+
+// CT verlangt bei Änderungen aus der angemeldeten Sitzung ggf. ein Sicherheits-Token
+// (CSRF). Es wird einmal abgerufen und bei jeder Änderung mitgeschickt.
+let CSRF_TOKEN;
+
+async function csrfToken() {
+  if (CSRF_TOKEN === undefined) {
+    try {
+      CSRF_TOKEN = (await ctGet("/csrftoken")).data || null;
+    } catch {
+      CSRF_TOKEN = null;
+    }
+  }
+  return CSRF_TOKEN;
+}
+
+// Eine ändernde Anfrage (PUT, PATCH) an die CT-API
+async function ctSchreiben(method, path, body) {
+  const headers = { Accept: "application/json", "Content-Type": "application/json" };
+  const token = await csrfToken();
+  if (token) headers["CSRF-Token"] = token;
+  let r;
+  try {
+    r = await fetch("/api" + path, {
+      method,
+      headers,
+      credentials: "same-origin",
+      cache: "no-store",
+      body: JSON.stringify(body ?? {}),
+    });
+  } catch (e) {
+    throw new Error("Verbindungsfehler: CT nicht erreichbar");
+  }
+  if (!r.ok) {
+    let text = "";
+    try {
+      const d = await r.json();
+      text = d.translatedMessage || d.message || "";
+    } catch {}
+    if (r.status === 403) throw new Error("keine Berechtigung" + (text ? ` (${text})` : ""));
+    throw new Error(`HTTP ${r.status}${text ? ": " + text : ""}`);
+  }
+  return r.status === 204 ? null : r.json().catch(() => null);
+}
+
+// Schutz: Nur in die Gruppen der Stufen 3–5 darf geschrieben werden
+function schreibGruppe(einstellungen, stufe) {
+  if (![3, 4, 5].includes(stufe)) throw new Error(`In Stufe ${stufe} wird nicht geschrieben`);
+  const s = einstellungen.stufen.find((x) => x.nr === stufe);
+  if (!s) throw new Error(`Stufe ${stufe} ist nicht eingestellt`);
+  return s.gruppeId;
+}
+
+// Person als aktives Mitglied in die Gruppe einer Stufe (3–5) aufnehmen
+async function inStufeAufnehmen(einstellungen, stufe, personId) {
+  const gid = schreibGruppe(einstellungen, stufe);
+  return ctSchreiben("PUT", `/groups/${gid}/members/${personId}`, {
+    groupMemberStatus: "active",
+  });
+}
+
+// Jahr des letzten Führungszeugnisses im Personenfeld setzen
+async function fzJahrSetzen(einstellungen, personId, jahr) {
+  if (!Number.isInteger(jahr) || jahr < 1990 || jahr > 2100) throw new Error("ungültiges Jahr");
+  return ctSchreiben("PATCH", `/persons/${personId}`, { [einstellungen.fzFeld]: jahr });
 }
 
 // ---- Datenaufbereitung (ohne Zugriff auf CT, automatisch getestet) ----
@@ -170,4 +238,12 @@ function filtern(zeilen, f) {
       (!f.ohneJahr || r.ohneJahr) &&
       (!suche || r.name.toLowerCase().includes(suche)),
   );
+}
+
+// Welche Aktion ist für eine Zeile möglich? (nur für Personen aus „FZ erforderlich“)
+function aktionMoeglich(aktion, r) {
+  if (!r.inStufe1) return false;
+  if (aktion === "gemeldet") return r.stufe === 2 || r.stufe === null;
+  if (aktion === "eingesehen") return true;
+  return false;
 }
