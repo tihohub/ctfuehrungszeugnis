@@ -1,0 +1,167 @@
+# Konzept: Führungszeugnisse in ChurchTools
+
+Stand: 26.11.2026 · Status: **Entwurf zur Abstimmung**
+
+## 1. Ziel
+
+Der Prozess für erweiterte Führungszeugnisse (FZ) der Mitarbeitenden im Bereich Kinder, Jugend und Familie (KJF) soll künftig
+
+- **transparent** sein: Für jede Person ist in ChurchTools (CT) sichtbar, in welchem Schritt sie steht.
+- **möglichst wenig Handarbeit** erfordern: Neue Mitarbeitende werden automatisch erkannt, Standardmails und Erinnerungen laufen automatisch.
+- **mit CT-Bordmitteln** funktionieren: Gruppen, dynamische Gruppen und Routinen. Ergänzt wird das durch eine CT-Erweiterung („Extension“) als komfortable Oberfläche für das Gemeindebüro.
+
+Grundlage ist die Abstimmung mit Annette (Gemeindebüro) am 26.11.2026.
+
+## 2. Ausgangslage
+
+### Anforderungen
+- Ein FZ brauchen **alle ab 14 Jahren**, die im KJF-Bereich mitarbeiten und Kontakt zu Kindern haben, auch bei einmaligem Einsatz (z. B. Kinderwoche).
+- Ein FZ ist **5 Jahre** gültig.
+- Der Antrag ist **kostenfrei** mit einer Bescheinigung vom **EC West**. Die Bescheinigung kommt ca. 14 Tage nach der Meldung als PDF, **eine pro Person**.
+- Antragsweg:
+  - Mainz/RLP: online beim Bürgeramt
+  - Hessen: online über das Bundesamt (Online-Ausweis nötig), sonst persönlich beim Bürgeramt
+  - Bearbeitungsdauer ca. 2 Wochen
+- Das **Original** geht an das Gemeindebüro. Annette sieht es ein und vermerkt „kein Eintrag“ sowie das Jahr. Danach schickt sie es per Post an den EC West. Dort wird es erfasst und vernichtet.
+- Der EC West erinnert die Mitarbeitenden selbst, wenn ein FZ ausläuft.
+
+### Probleme heute
+- Annette erfährt nicht zuverlässig, wenn neue Mitarbeitende dazukommen.
+- Das Nachfassen läuft über eine private Papierliste.
+- Die Daten sind verstreut: Tags „Führungszeugnis 13“ bis „Führungszeugnis 26“, das Personenfeld „Jahr letztes Führungszeugnis“ (bei 36 von 67 Pflichtigen befüllt) und Bemerkungen in der Gruppe „Mitarbeiter mit Führungszeugnis“.
+- In der Gruppe „Mitarbeiter mit Führungszeugnis“ sind auch ehemalige Mitarbeitende.
+
+### Bereits vorhanden (bleibt unverändert als Archiv)
+| Gruppe | ID | Art |
+|---|---|---|
+| Kinder Jugend und Familie – aktuelle Leiter+MA („KJF aktuell“) | 331 | dynamisch aus den Untergruppen |
+| Führungszeugnis notwendig aufgrund Dienstzugehörigkeit | 2319 | dynamisch aus 331 |
+| Mitarbeiter mit Führungszeugnis | 2308 | manuell |
+| KJF Präventionstraining erforderlich / fällig / Frist verstrichen / gültig | 2249 / 2085 / 2264 / 2088 | Vorbild für die neue Kette |
+
+## 3. Entscheidungen
+
+| Thema | Entscheidung |
+|---|---|
+| Struktur | **Neue Gruppen**, eine pro Prozessschritt (wie beim Präventionstraining). Die alten Gruppen bleiben vorerst als Archiv. |
+| Gesamtbestand | Stufe 1 „FZ erforderlich“ enthält **immer** alle Pflichtigen. Die Stufen 2–5 bilden den Prozessschritt ab. |
+| Prozessstufen | In den Stufen 2–5 ist jede Person in **genau einer** Gruppe. |
+| Ausscheiden | Wer aus „KJF aktuell“ ausscheidet, wird aus allen FZ-Gruppen entfernt. |
+| Datum | Gespeichert wird nur das **Jahr** im vorhandenen Personenfeld „Jahr letztes Führungszeugnis“. |
+| Jahreslauf | Einmal im Jahr an einem **Montag Mitte Januar**, zusammen mit dem Präventionstraining (mit Marius abgestimmt). Zeugnisse, die im laufenden Jahr ablaufen, werden vorgezogen. |
+| Altersgrenze 14 | Wird später geklärt. CT kennt keinen relativen Altersfilter, nur feste Stichtage (siehe 10). |
+| Mailtext | **Ein** Text für alle, mit Hinweisen für RLP **und** Hessen sowie dem Hinweis, dass auch der EC West an die Erneuerung erinnert. |
+| Bescheinigung | Die Extension verschickt die Mail **mit dem passenden PDF**. Annette wählt das PDF aus. |
+
+## 4. Prozess im Überblick
+
+```mermaid
+flowchart LR
+    KJF["KJF aktuell (331)"] -->|automatisch| S1["1 · FZ erforderlich<br/>(Gesamtbestand)"]
+    S1 -->|automatisch, wenn in keiner Stufe 2–5| S2["2 · FZ fällig"]
+    S2 -->|Annette: bei EC West gemeldet| S3["3 · FZ bei EC West gemeldet"]
+    S3 -->|Annette: PDF + Mail über Extension| S4["4 · FZ Bescheinigung verschickt"]
+    S4 -->|Annette: Original eingesehen, Jahr eingetragen| S5["5 · FZ eingesehen"]
+    S5 -->|Jahreslauf im Januar: Jahr ≤ aktuelles Jahr − 5| S2
+```
+
+## 5. Gruppen
+
+Alle neuen Gruppen bekommen das Präfix **„KJF FZ“**, damit sie neben „KJF Präventionstraining …“ einsortiert werden. Gruppentyp und Sichtbarkeit wie bei den Präventionsgruppen: versteckt, nur für Berechtigte sichtbar.
+
+| Stufe | Gruppe | Befüllung | Entfernung |
+|---|---|---|---|
+| 1 | **KJF FZ erforderlich** | dynamisch: Mitglied in 331 (Rollenauswahl wie bei 2249) | dynamisch: nicht mehr in 331 |
+| 2 | **KJF FZ fällig** | dynamisch: in Stufe 1 **und nicht** in Stufe 3, 4 oder 5 | dynamisch: sobald die Bedingung nicht mehr erfüllt ist |
+| 3 | **KJF FZ bei EC West gemeldet** | manuell (Annette bzw. Extension) | dynamisch: wenn in Stufe 4 oder 5 **oder** nicht mehr in Stufe 1 |
+| 4 | **KJF FZ Bescheinigung verschickt** | manuell (Extension nach Mailversand) | dynamisch: wenn in Stufe 5 **oder** nicht mehr in Stufe 1 |
+| 5 | **KJF FZ eingesehen** | manuell (Annette bzw. Extension) | dynamisch: nicht mehr in Stufe 1; im Jahreslauf über die Extension |
+
+Technischer Hinweis: Das automatische Entfernen in den Stufen 3–5 nutzt dasselbe Muster wie die bestehende Gruppe „KJF Präventionstraining Frist verstrichen“ (2264). Die Gruppe ist dynamisch, entfernt aber nur vorhandene Mitglieder, auf die die Regel zutrifft, und fügt niemanden hinzu.
+
+## 6. Personenfeld
+
+- **„Jahr letztes Führungszeugnis“** (`jahr_letztes_f_hrungszeugnis`) existiert bereits. Annette trägt das **Ausstellungsjahr** ein, wenn sie das Original eingesehen hat.
+- „Kein Eintrag vorhanden“ wird nicht gesondert gespeichert. Die Aufnahme in Stufe 5 bedeutet: eingesehen, ohne relevanten Eintrag. Hat jemand einen relevanten Eintrag, ist das ein Einzelfall außerhalb des Tools.
+- Sichtbarkeit des Feldes: nur für Gemeindebüro und Bereichsleitung KJF (prüfen und ggf. einschränken).
+
+## 7. Routinen (CT-Bordmittel)
+
+| Gruppe | Auslöser | Schritte |
+|---|---|---|
+| 2 · FZ fällig | Person wird aufgenommen | **Folgeaufgabe** für Annette: „Bei EC West melden: {Name}“. Sie erledigt sich automatisch, sobald die Person in Stufe 3 ist. |
+| 4 · Bescheinigung verschickt | Person wird aufgenommen | **Warten 21 Tage** → Erinnerungsmail an die Person → **Wiederholen** (höchstens 2×, Abstand 21 Tage) |
+| 5 · FZ eingesehen | Person wird aufgenommen | **Danke-Mail**: „Dein Führungszeugnis ist dokumentiert“ |
+
+Die erste Mail in Stufe 4 (mit PDF) verschickt die **Extension**, nicht die Routine. Routinen können keine personenbezogenen Anhänge auswählen.
+
+Benachrichtigung an Annette bei neuen Mitarbeitenden: über die Folgeaufgabe in Stufe 2. **Zu prüfen:** Benachrichtigt CT die verantwortliche Person bei neuen Folgeaufgaben per Mail? Wenn nicht, wird Annette Leiterin von Stufe 2 und aktiviert „Über neue Teilnehmer informieren“.
+
+## 8. Extension „FZ-Übersicht“
+
+Die Extension läuft **in CT** mit den Rechten der angemeldeten Person (Annette). Sie braucht keinen eigenen Server, keine externen Dienste und kein Tracking. Annette muss sie nicht benutzen: Alles geht auch direkt in den Gruppen. Die Extension macht es aber einfacher.
+
+### 8.1 Übersicht
+- Tabelle aller Personen aus Stufe 1 mit Name, KJF-Bereich (z. B. Jungschar), aktueller Stufe, **seit wann** in dieser Stufe, Jahr letztes FZ und „gültig bis“
+- Filter: Stufe · „wartet länger als 3 Wochen“ · „läuft dieses Jahr ab“ · „ohne Jahr“
+- Zähler pro Stufe (z. B. „5 fällig · 3 gemeldet · 7 verschickt · 52 eingesehen“)
+
+### 8.2 Aktionen
+| Aktion | Wirkung in CT |
+|---|---|
+| **Bei EC West gemeldet** (auch für mehrere Personen auf einmal) | Person in Stufe 3 aufnehmen |
+| **Bescheinigung senden** | PDF auswählen → Mail mit Anhang über CT senden → Person in Stufe 4 aufnehmen → PDF in CT wieder löschen |
+| **Erneut senden** | wie oben, ohne Stufenwechsel |
+| **FZ eingesehen** | Jahr abfragen (Vorschlag: aktuelles Jahr) → Personenfeld setzen → Person in Stufe 5 aufnehmen |
+
+### 8.3 Jahreslauf (Januar)
+1. Die Extension listet alle aus Stufe 5 mit *Jahr letztes FZ ≤ aktuelles Jahr − 5*. Das sind die Zeugnisse, die spätestens im laufenden Jahr ablaufen.
+2. Annette prüft die Liste und bestätigt.
+3. Die Personen werden aus Stufe 5 entfernt und landen automatisch in Stufe 2 („fällig“). Damit startet die normale Kette.
+
+### 8.4 Übernahme der Altdaten (einmalig)
+- Quellen:
+  - Personenfeld „Jahr letztes FZ“
+  - Tags „Führungszeugnis 13“ bis „Führungszeugnis 26“ (zusammen ca. 145 Zuordnungen)
+  - Bemerkungen in Gruppe 2308
+- Pro Person aus Stufe 1 schlägt die Extension das **neueste** gefundene Jahr vor. Annette bestätigt oder korrigiert es.
+- Nach der Bestätigung wird das Personenfeld gesetzt. Ist das Jahr noch gültig, kommt die Person direkt in Stufe 5.
+
+### 8.5 Datenschutz-Hilfe
+- Liste „ausgeschieden“: Personen, die nicht mehr in Stufe 1 sind, aber noch ein FZ-Jahr eingetragen haben. Nach 3 Monaten schlägt die Extension vor, das Feld zu leeren.
+
+### 8.6 Mailvorlage
+- Ein Text für alle mit:
+  - Platzhaltern (Vorname)
+  - Antragslinks für RLP und Hessen mit Kurzanleitung
+  - Hinweis zur Erinnerung vom EC West
+  - Rücksendeadresse für das Original
+- Der Text wird in der Extension gepflegt, damit Annette ihn selbst anpassen kann. Der genaue Wortlaut wird mit Annette abgestimmt.
+
+## 9. Rechte
+
+| Wer | Braucht |
+|---|---|
+| **Annette** | Stufen 1–5 sehen; Mitglieder in den Stufen 3–5 hinzufügen und entfernen; Personenfeld „Jahr letztes FZ“ sehen und bearbeiten; Mails an Gruppenmitglieder senden; Dateien hochladen; Extension nutzen |
+| **Tim (Admin)** | einmalige Einrichtung der Gruppen, Regeln und Routinen |
+| **Lese-Benutzer (API)** | nur Lesen, für Entwicklung und Tests. Das vorübergehend vergebene Recht „Berechtigungen verwalten“ wird wieder entzogen. |
+
+## 10. Offene Punkte
+
+1. **Altersgrenze 14:** CT kennt nur feste Stichtage, z. B. `Geburtstag ≤ 18.01.2013`. Möglichkeiten: das Stichdatum beim Jahreslauf anpassen (die Extension zeigt den richtigen Wert an) oder vorerst ohne Altersfilter arbeiten.
+2. **Benachrichtigung an Annette:** Folgeaufgabe oder Leiterbenachrichtigung (siehe 7), testen.
+3. **Erinnerungen:** Abstand (21 Tage?) und Anzahl festlegen. Testen, ob eine laufende Routine endet, wenn die Person die Gruppe verlässt.
+4. **Mailtexte** mit Annette formulieren: Bescheinigung, Erinnerung, Danke.
+5. **Mail mit Anhang über die API** testen (CT-Aktion `send-member-email` mit `attachmentIds`).
+6. **Präventionstraining:** Später prüfen, ob die Extension auch dessen Stufen anzeigt (gemeinsamer Januar-Lauf).
+
+## 11. Einführung und Test
+
+1. **Testgruppen anlegen**, z. B. mit dem Präfix „TEST KJF FZ“, inklusive Testpersonen. Die Routinen sind zunächst ausgeschaltet.
+2. **Extension entwickeln** und gegen die Testgruppen testen: Übersicht, Stufenwechsel, Mailversand mit PDF an eine eigene Testadresse.
+3. **Routinen einzeln einschalten** und testen.
+4. **Echte Gruppen anlegen.** Die Routine in Stufe 2 bleibt **ausgeschaltet**.
+5. **Altdaten übernehmen** (8.4). Erst danach ist Stufe 2 klein und aussagekräftig.
+6. **Routinen aktivieren** und mit Annette den ersten echten Fall begleiten.
+7. **Jahreslauf** im Januar mit der Extension, alternativ noch nach dem bisherigen Verfahren.
+8. Nach einer Übergangszeit die alten Gruppen 2308 und 2319 archivieren und die Tags „Führungszeugnis XX“ entfernen.
