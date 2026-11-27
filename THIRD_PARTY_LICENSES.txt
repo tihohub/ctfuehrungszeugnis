@@ -5,4 +5,5 @@ CT-Extension
   Bibliotheken mitgeliefert.
 
 Nur fuer die Entwicklung (nicht Teil der ausgelieferten Extension)
-  Derzeit keine. Neue Abhaengigkeiten werden hier mit ihrer Lizenz eingetragen.
+  Playwright (https://playwright.dev, Lizenz Apache-2.0) fuer die automatischen
+  Browser-Tests. Neue Abhaengigkeiten werden hier mit ihrer Lizenz eingetragen.
