@@ -50,6 +50,7 @@ CSRF = "csrf-test-token"
 FELD = "jahr_letztes_f_hrungszeugnis"
 FELD_GESPERRT = {7}  # Personen, deren FZ-Feld nicht bearbeitet werden darf
 ENTFERNEN_GESPERRT = {4}  # Personen, die nicht aus einer Gruppe entfernt werden können
+# (/_test/entfernensperre?person=… sperrt zusätzlich eine Person, bis zum nächsten Reset)
 
 HEUTE = date.today()
 J = HEUTE.year
@@ -92,6 +93,8 @@ def zuruecksetzen():
     REQUESTS.clear()
     ANHAENGE.clear()
     MAILS.clear()
+    ENTFERNEN_GESPERRT.clear()
+    ENTFERNEN_GESPERRT.add(4)
     STATUS.update({"mailfehler": False, "naechste_id": 500})
 
 
@@ -166,6 +169,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True})
         if path == "/_test/mails":
             return self._send(200, MAILS)
+        if path == "/_test/entfernensperre":
+            ENTFERNEN_GESPERRT.add(int(qs["person"][0]))
+            return self._send(200, {"ok": True})
         if path == "/_test/mailfehler":
             STATUS["mailfehler"] = True
             return self._send(200, {"ok": True})

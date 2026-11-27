@@ -20,10 +20,23 @@ function datumDeutsch(iso) {
   return `${t}.${m}.${j}`;
 }
 
-function stufenName(nr) {
-  if (nr === null) return "ohne Stufe";
-  const s = EINSTELLUNGEN.stufen.find((x) => x.nr === nr);
-  return s ? `${nr} · ${s.name}` : String(nr);
+// Anzeige „Schritt 1 · FZ fällig“ für Stufe 2 usw.
+function schrittName(stufe) {
+  const s = EINSTELLUNGEN.stufen.find((x) => x.nr === stufe);
+  return s && stufe >= 2 ? `Schritt ${schrittNr(stufe)} · ${s.name}` : "–";
+}
+
+function schritteText(stufen) {
+  return stufen.map((nr) => `Schritt ${schrittNr(nr)}`).join(", ");
+}
+
+// Wechsel des angezeigten Schritts: Auswahl aufheben, damit keine Personen aus anderen
+// Schritten ausgewählt bleiben
+function schrittWaehlen(wert) {
+  $("filterStufe").value = wert;
+  AUSWAHL.clear();
+  zeigeZaehler();
+  zeigeTabelle();
 }
 
 function el(tag, attrs = {}, ...kinder) {
@@ -51,18 +64,24 @@ function zeigeZaehler() {
   const z = zaehlen(EINSTELLUNGEN, ZEILEN);
   const box = $("zaehler");
   box.replaceChildren();
-  const knopf = (wert, text, anzahl) => {
-    const b = el("button", { type: "button", class: "zaehler-knopf", "data-stufe": wert });
-    b.append(el("span", { class: "zahl", text: String(anzahl) }), el("span", { text }));
-    b.addEventListener("click", () => {
-      $("filterStufe").value = wert;
-      zeigeTabelle();
+  const gewaehlt = $("filterStufe").value;
+  const knopf = (wert, zeile1, zeile2, anzahl) => {
+    const b = el("button", {
+      type: "button",
+      class: "zaehler-knopf" + (wert === gewaehlt ? " aktiv" : ""),
+      "data-stufe": wert,
     });
+    b.append(
+      el("span", { class: "oben", text: zeile1 }),
+      el("span", { class: "name", text: zeile2 }),
+      el("span", { class: "zahl", text: String(anzahl) }),
+    );
+    b.addEventListener("click", () => schrittWaehlen(wert));
     box.append(b);
   };
-  knopf("alle", "FZ erforderlich (gesamt)", z.gesamt);
-  for (const s of EINSTELLUNGEN.stufen) if (s.nr > 1) knopf(String(s.nr), s.name, z[s.nr]);
-  if (z.ohne) knopf("ohne", "ohne Stufe", z.ohne);
+  knopf("alle", "FZ erforderlich", "(alle anzeigen)", z.gesamt);
+  for (const s of EINSTELLUNGEN.stufen)
+    if (s.nr > 1) knopf(String(s.nr), `Schritt ${schrittNr(s.nr)}:`, s.name, z[s.nr]);
 }
 
 function ausgewaehlteZeilen() {
@@ -101,6 +120,11 @@ function zeigeTabelle() {
       ? `${datumDeutsch(r.seit)} (${r.tage === 0 ? "heute" : `${r.tage} ${r.tage === 1 ? "Tag" : "Tage"}`})`
       : "";
     const merkmale = [...r.hinweise];
+    if (r.wartetAufLauf)
+      merkmale.push(
+        "Neu – CT trägt die Person bis morgen automatisch in die Gruppe „FZ fällig“ ein. " +
+          "Nächster Schritt wie üblich: bei EC West melden.",
+      );
     if (r.wartetLange) merkmale.unshift("wartet lange");
     if (r.abgelaufen) merkmale.unshift("abgelaufen");
     else if (r.laeuftAb) merkmale.unshift("läuft dieses Jahr ab");
@@ -109,7 +133,7 @@ function zeigeTabelle() {
       { "data-person": String(r.personId), class: r.hinweise.length ? "warnung" : "" },
       el("td", {}, wahl),
       el("td", {}, name),
-      el("td", { text: stufenName(r.stufe) }),
+      el("td", { text: schrittName(r.anzeigeStufe) }),
       el("td", { text: seit }),
       el("td", { text: r.fzJahr ? String(r.fzJahr) : "–" }),
       el("td", { text: r.gueltigBis ? String(r.gueltigBis) : "–" }),
@@ -175,7 +199,7 @@ async function ausfuehren(aktion, frage, schritt) {
       ok += 1;
       AUSWAHL.delete(r.personId);
       if (offen.length)
-        hinweise.push(`${r.name}: aus Stufe ${offen.join(", ")} nicht entfernt (wird beim täglichen Lauf bereinigt)`);
+        hinweise.push(`${r.name}: aus ${schritteText(offen)} nicht entfernt (wird beim täglichen Lauf bereinigt)`);
     } catch (e) {
       fehlerListe.push(`${r.name}: ${e.message}`);
     }
@@ -190,7 +214,7 @@ async function ausfuehren(aktion, frage, schritt) {
 function gemeldet() {
   return ausfuehren(
     "gemeldet",
-    "Diese Personen als „bei EC West gemeldet“ eintragen (Stufe 3)?",
+    "Diese Personen als „bei EC West gemeldet“ eintragen (Schritt 2)?",
     (r) => weiterschieben(EINSTELLUNGEN, r, 3),
   );
 }
@@ -203,7 +227,7 @@ function eingesehen() {
   }
   return ausfuehren(
     "eingesehen",
-    `Für diese Personen „FZ eingesehen“ mit Jahr ${jahr} eintragen (Stufe 5)?`,
+    `Für diese Personen „FZ eingesehen“ mit Jahr ${jahr} eintragen (Schritt 4)?`,
     async (r) => {
       // Erst das Jahr, dann die Stufe: Scheitert das Jahr, bleibt die Stufe unverändert
       await fzJahrSetzen(EINSTELLUNGEN, r.personId, jahr);
@@ -257,7 +281,7 @@ async function bescheinigungAbschicken() {
     await laden();
     let text = `Bescheinigung an ${r.name} gesendet.`;
     if (offen.length)
-      text += ` Hinweis: aus Stufe ${offen.join(", ")} nicht entfernt (wird beim täglichen Lauf bereinigt)`;
+      text += ` Hinweis: aus ${schritteText(offen)} nicht entfernt (wird beim täglichen Lauf bereinigt)`;
     meldung(text);
   } catch (e) {
     meldung(`Nicht gesendet: ${e.message}`, true);
@@ -273,9 +297,9 @@ function start() {
   const sel = $("filterStufe");
   sel.append(el("option", { value: "alle", text: "alle" }));
   for (const s of EINSTELLUNGEN.stufen)
-    if (s.nr > 1) sel.append(el("option", { value: String(s.nr), text: stufenName(s.nr) }));
-  sel.append(el("option", { value: "ohne", text: "ohne Stufe" }));
-  for (const id of ["filterStufe", "filterWartet", "filterLaeuftAb", "filterOhneJahr"])
+    if (s.nr > 1) sel.append(el("option", { value: String(s.nr), text: schrittName(s.nr) }));
+  sel.addEventListener("change", () => schrittWaehlen(sel.value));
+  for (const id of ["filterWartet", "filterLaeuftAb", "filterOhneJahr"])
     $(id).addEventListener("change", zeigeTabelle);
   $("filterSuche").addEventListener("input", zeigeTabelle);
   $("alleAuswaehlen").addEventListener("change", () => {

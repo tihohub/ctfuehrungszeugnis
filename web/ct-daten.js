@@ -318,7 +318,7 @@ function aufbereiten(einstellungen, mitglieder, personen, heute) {
       const hinweise = [];
       if (!z.inStufe1) hinweise.push("nicht in „FZ erforderlich“");
       if (z.stufen.length > 1)
-        hinweise.push("in mehreren Stufen: " + z.stufen.map((s) => s.nr).join(", "));
+        hinweise.push("in mehreren Schritten: " + z.stufen.map((s) => schrittNr(s.nr)).join(", "));
       const tage = aktuell?.seit ? tageZwischen(aktuell.seit, heute) : null;
       const gueltigBis = z.fzJahr ? z.fzJahr + einstellungen.gueltigJahre : null;
       return {
@@ -328,6 +328,10 @@ function aufbereiten(einstellungen, mitglieder, personen, heute) {
         mitgliedschaft: z.mitgliedschaft,
         url: z.url,
         stufe: aktuell ? aktuell.nr : null,
+        // Angezeigt wird Stufe 2 („fällig“) auch für Personen, die nur in Stufe 1 stehen: Die
+        // Gruppenregel trägt sie erst beim nächsten täglichen Lauf in Stufe 2 ein.
+        anzeigeStufe: aktuell ? aktuell.nr : z.inStufe1 ? 2 : null,
+        wartetAufLauf: !aktuell && z.inStufe1,
         stufenListe: z.stufen.map((s) => s.nr),
         seit: aktuell?.seit || null,
         tage,
@@ -345,19 +349,21 @@ function aufbereiten(einstellungen, mitglieder, personen, heute) {
     })
     .sort(
       (a, b) =>
-        (a.stufe ?? 0) - (b.stufe ?? 0) || a.name.localeCompare(b.name, "de"),
+        (a.anzeigeStufe ?? 0) - (b.anzeigeStufe ?? 0) || a.name.localeCompare(b.name, "de"),
     );
 }
 
 // Zähler pro Stufe (Stufe 1 = Gesamtbestand, null = noch keiner Stufe 2–5 zugeordnet)
 function zaehlen(einstellungen, zeilen) {
-  const z = { gesamt: zeilen.filter((r) => r.inStufe1).length, ohne: 0 };
+  const z = { gesamt: zeilen.filter((r) => r.inStufe1).length };
   for (const s of einstellungen.stufen) if (s.nr > 1) z[s.nr] = 0;
-  for (const r of zeilen) {
-    if (r.stufe === null) z.ohne += 1;
-    else z[r.stufe] += 1;
-  }
+  for (const r of zeilen) if (r.anzeigeStufe !== null) z[r.anzeigeStufe] += 1;
   return z;
+}
+
+// In der Oberfläche heißen die Prozessstufen 2–5 „Schritt 1–4“ (Stufe 1 ist der Gesamtbestand)
+function schrittNr(stufe) {
+  return stufe >= 2 ? stufe - 1 : null;
 }
 
 // Filter der Übersicht anwenden
@@ -365,8 +371,7 @@ function filtern(zeilen, f) {
   const suche = (f.suche || "").trim().toLowerCase();
   return zeilen.filter(
     (r) =>
-      (f.stufe === "alle" ||
-        (f.stufe === "ohne" ? r.stufe === null : r.stufe === Number(f.stufe))) &&
+      (f.stufe === "alle" || r.anzeigeStufe === Number(f.stufe)) &&
       (!f.wartetLange || r.wartetLange) &&
       (!f.laeuftAb || r.laeuftAb) &&
       (!f.ohneJahr || r.ohneJahr) &&
@@ -374,11 +379,13 @@ function filtern(zeilen, f) {
   );
 }
 
-// Welche Aktion ist für eine Zeile möglich? (nur für Personen aus „FZ erforderlich“)
+// Welche Aktion ist für eine Zeile möglich? Nur für Personen aus „FZ erforderlich“ und nur
+// in der Reihenfolge der Schritte: jede Aktion nur aus dem unmittelbar vorherigen Schritt.
+// (Ausnahmen wie ein ohne Bescheinigung vorgelegtes FZ werden direkt in CT erfasst.)
 function aktionMoeglich(aktion, r) {
   if (!r.inStufe1) return false;
-  if (aktion === "gemeldet") return r.stufe === 2 || r.stufe === null;
-  if (aktion === "eingesehen") return true;
-  if (aktion === "bescheinigung") return r.stufe === 3;
+  if (aktion === "gemeldet") return r.stufe === 2 || r.stufe === null; // Schritt 1
+  if (aktion === "bescheinigung") return r.stufe === 3; // Schritt 2
+  if (aktion === "eingesehen") return r.stufe === 4; // Schritt 3
   return false;
 }
