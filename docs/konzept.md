@@ -77,7 +77,12 @@ Alle neuen Gruppen bekommen das Präfix **„KJF FZ“**, damit sie neben „KJF
 | 4 | **KJF FZ Bescheinigung an MA gesendet** | manuell (Extension nach Mailversand) | dynamisch: wenn in Stufe 5 **oder** nicht mehr in Stufe 1 |
 | 5 | **KJF FZ eingesehen** | manuell (Annette bzw. Extension) | dynamisch: nicht mehr in Stufe 1; im Jahreslauf über die Extension |
 
-Technischer Hinweis: Das automatische Entfernen in den Stufen 3–5 nutzt dasselbe Muster wie die bestehende Gruppe „KJF Präventionstraining Frist verstrichen“ (2264). Die Gruppe ist dynamisch, entfernt aber nur vorhandene Mitglieder, auf die die Regel zutrifft, und fügt niemanden hinzu.
+Technische Hinweise zu den Gruppenregeln (automatische Mitgliedschaft):
+- Das automatische Entfernen in den Stufen 3–5 nutzt dasselbe Muster wie die bestehende Gruppe „KJF Präventionstraining Frist verstrichen“ (2264). Die Gruppe ist dynamisch, entfernt aber nur vorhandene Mitglieder, auf die die Regel zutrifft, und fügt niemanden hinzu.
+- **„Nicht in Gruppe X“ muss ein eigener Block „Mitgliedschaft in einer Gruppe“ sein, der als Ganzes negiert wird.** Eine negierte Zeile *innerhalb* eines Blocks wirkt nicht: Der Block fragt „gibt es eine Mitgliedschaft, die alle Zeilen erfüllt?“, und die Mitgliedschaft in Stufe 1 erfüllt „nicht Stufe 3/4/5“ immer.
+- „Oder“-Bedingungen (z. B. Stufe 3: „in Stufe 4 **oder** in Stufe 5 **oder nicht** in Stufe 1“) sind ebenfalls eigene Blöcke, verbunden mit „oder“.
+- **Die Regeln laufen nur einmal täglich** von selbst, zu einem Zeitpunkt, den CT bestimmt. Ein Admin kann sie in jeder Gruppe jederzeit von Hand auslösen. Ohne Auslösen dauert es also bis zu einem Tag, bis neue Mitarbeitende in Stufe 1/2 erscheinen oder jemand aus einer Stufe herausfällt.
+- Damit beim Weiterschieben niemand bis zum nächsten Lauf in zwei Stufen steht, entfernt die Extension die Person sofort aus der bisherigen Stufe (siehe 8.2). Die Regeln bleiben als Sicherheitsnetz, etwa wenn direkt in CT verschoben wird.
 
 ## 6. Personenfeld
 
@@ -109,10 +114,12 @@ Die Extension läuft **in CT** (Kürzel `fuehrungszeugnis`, technischer Aufbau w
 ### 8.2 Aktionen
 | Aktion | Wirkung in CT |
 |---|---|
-| **Bei EC West gemeldet** (auch für mehrere Personen auf einmal) | Person in Stufe 3 aufnehmen |
-| **Bescheinigung senden** | PDF auswählen → Mail mit Anhang über CT senden → Person in Stufe 4 aufnehmen → PDF in CT wieder löschen |
+| **Bei EC West gemeldet** (auch für mehrere Personen auf einmal) | Person in Stufe 3 aufnehmen → aus Stufe 2 entfernen |
+| **Bescheinigung senden** | PDF auswählen → Mail mit Anhang über CT senden → Person in Stufe 4 aufnehmen → aus Stufe 2/3 entfernen → PDF in CT wieder löschen |
 | **Erneut senden** | wie oben, ohne Stufenwechsel |
-| **FZ eingesehen** | Jahr abfragen (Vorschlag: aktuelles Jahr) → Personenfeld setzen → Person in Stufe 5 aufnehmen |
+| **FZ eingesehen** | Jahr abfragen (Vorschlag: aktuelles Jahr) → Personenfeld setzen → Person in Stufe 5 aufnehmen → aus Stufe 2–4 entfernen |
+
+Grundregel beim Weiterschieben: **zuerst** in die neue Stufe aufnehmen, **dann** aus den niedrigeren Stufen entfernen. Scheitert das Aufnehmen, ändert sich nichts. Scheitert nur das Entfernen, ist die Person trotzdem weitergeschoben; die Extension meldet es, und der tägliche Lauf räumt auf. Aus Stufe 1 wird nie entfernt, aus Stufe 5 nur im Jahreslauf (8.3).
 
 ### 8.3 Jahreslauf (Januar)
 1. Die Extension listet alle aus Stufe 5 mit *Jahr letztes FZ ≤ aktuelles Jahr − 5*. Das sind die Zeugnisse, die spätestens im laufenden Jahr ablaufen.
@@ -142,11 +149,13 @@ Die Extension läuft **in CT** (Kürzel `fuehrungszeugnis`, technischer Aufbau w
 
 | Wer | Braucht |
 |---|---|
-| **Annette** | Stufen 1–5 sehen; **„Teilnehmer dieser Gruppe bearbeiten“** (`edit group memberships of group`) für die Stufen 3–5; Personenfeld „Jahr letztes FZ“ sehen und bearbeiten; Mails an Gruppenmitglieder senden; Dateien hochladen; Extension nutzen |
+| **Annette** | Stufen 1–5 sehen; **„Teilnehmer dieser Gruppe bearbeiten“** (`edit group memberships of group`) für die Stufen **2–5** (Stufe 2 zum sofortigen Entfernen beim Weiterschieben); Personenfeld „Jahr letztes FZ“ sehen und bearbeiten; Mails an Gruppenmitglieder senden; Dateien hochladen; Extension nutzen |
 | **Tim (Admin)** | einmalige Einrichtung der Gruppen, Regeln und Routinen |
 | **API-Benutzer „Tim Admin Schreibend“** | für Entwicklung und Tests: Lesen; Schreiben **nur** in den TEST-Gruppen 0–5 (`edit group memberships of group`). Keine globalen Rechte wie „Gruppenteilnehmer bearbeiten“, „Teilnehmer aller Gruppen eines Gruppentyps bearbeiten“ oder „Berechtigungen verwalten“. |
 
-Getestet am 26.11.2026: Das gruppenbezogene Recht „Teilnehmer dieser Gruppe bearbeiten“ reicht, um Mitglieder per API aufzunehmen und zu entfernen. „Gruppe bearbeiten“ allein reicht nicht.
+Getestet am 26.11.2026: Das gruppenbezogene Recht „Teilnehmer dieser Gruppe bearbeiten“ reicht, um Mitglieder per API aufzunehmen und zu entfernen. „Gruppe bearbeiten“ allein reicht nicht (am 27.11.2026 bei TEST 2 erneut bestätigt).
+
+Das Personenfeld „Jahr letztes FZ“ hat Sicherheitsstufe 3. Wer es per Extension setzen soll, braucht das Bearbeitungsrecht für Personendaten mindestens dieser Stufe.
 
 ## 10. Offene Punkte
 
@@ -165,12 +174,23 @@ Getestet am 26.11.2026: Das gruppenbezogene Recht „Teilnehmer dieser Gruppe be
    |---|---|---|
    | TEST 0 KJF aktuell | 2410 | manuell, ersetzt „KJF aktuell“ (331), enthält die Testpersonen |
    | TEST 1 KJF FZ erforderlich | 2392 | dynamisch aus TEST 0 |
-   | TEST 2 KJF FZ fällig | 2395 | dynamisch |
+   | TEST 2 KJF FZ fällig | 2419 | dynamisch (ersetzt die archivierte Gruppe 2395, deren Regel falsch aufgebaut war) |
    | TEST 3 KJF FZ bei EC West gemeldet | 2398 | manuell, entfernt dynamisch |
    | TEST 4 KJF FZ Bescheinigung an MA gesendet | 2401 | manuell, entfernt dynamisch |
    | TEST 5 KJF FZ eingesehen | 2404 | manuell, entfernt dynamisch |
 
    Die dynamischen Regeln entsprechen Abschnitt 5, nur mit TEST 0 statt 331.
+
+   **Test der Gruppenkette ✅ (27.11.2026)** mit einer Testperson, jeweils mit manuellem Auslösen der Regeln:
+
+   | Schritt | Ergebnis |
+   |---|---|
+   | neu in TEST 0 → in TEST 1 und TEST 2 („fällig“) | ✅ |
+   | in TEST 3 aufgenommen → aus TEST 2 entfernt | ✅ |
+   | in TEST 4 aufgenommen → aus TEST 3 entfernt | ✅ |
+   | in TEST 5 aufgenommen → aus TEST 4 entfernt | ✅ |
+   | aus TEST 0 entfernt → aus TEST 1 und TEST 5 entfernt | ✅ |
+   | wieder in TEST 0 → wieder in TEST 1 und TEST 2 | ✅ |
 2. **Extension entwickeln** und gegen die Testgruppen testen: Übersicht, Stufenwechsel, Mailversand mit PDF an eine eigene Testadresse.
 3. **Routinen einzeln einschalten** und testen.
 4. **Echte Gruppen anlegen.** Die Routine in Stufe 2 bleibt **ausgeschaltet**.
