@@ -96,7 +96,10 @@ Führungszeugnisse (FZ) für Mitarbeitende im Bereich Kinder, Jugend und Familie
   - `ct-daten.js` – einzige Stelle für Anfragen an CT, dazu die Datenaufbereitung
   - `app.js`, `index.html`, `style.css` – Oberfläche
 - `tools/build_extension.py` – baut aus `web/` das ZIP für CT (Aufruf:
-  `python3 tools/build_extension.py v0.2`, Ergebnis in `dist/`)
+  `python3 tools/build_extension.py v0.2`, Ergebnis in `dist/`). Mit `--test` entsteht ein
+  Test-ZIP mit eindeutiger Kennung (z. B. `v0.2-test20261127-152600`), damit der Browser
+  nach dem Hochladen keine alten Dateien aus dem Zwischenspeicher nimmt. Test-ZIPs vor einem
+  Release immer so bauen.
 - `tests/` – automatische Tests, ausführen mit `npm install` und `npm test`:
   - `fake_ct.py` – Schein-CT mit Testdaten; ahmt die Einbettung der Extension, Lesen und
     Ändern (mit CSRF-Prüfung) nach, bewusst aber nicht die täglichen Gruppenregeln
