@@ -214,7 +214,9 @@ class Handler(BaseHTTPRequestHandler):
         body = re.sub(r"<style.*?</style>", "", body, flags=re.S)
         page = (
             '<!doctype html><html lang="de"><head><meta charset="utf-8"><base href="/">'
-            "<title>CT</title></head><body>"
+            "<title>CT</title>"
+            # wie in CT beobachtet: das Dateifeld des Browsers ist nicht bedienbar
+            "<style>input[type=file]{opacity:0;pointer-events:none}</style></head><body>"
             '<nav id="ct-nav"><h1 class="ct-title">Gemeinde</h1>'
             '<button class="ct-btn">Personen</button><table class="ct-table"><tr><td>x</td></tr></table></nav>'
             '<div id="app">' + body + "</div></body></html>"

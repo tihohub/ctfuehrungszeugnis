@@ -6,6 +6,7 @@ const $ = (id) => document.getElementById(id);
 let ZEILEN = [];
 let AUFGERAEUMT = false; // alte Bescheinigungen einmal pro Aufruf löschen
 let B_ZEILE = null; // Person, an die gerade eine Bescheinigung gesendet wird
+let B_DATEI = null; // ausgewählte Bescheinigung (PDF)
 const AUSWAHL = new Set(); // ausgewählte Personen (IDs)
 
 function heuteText() {
@@ -226,8 +227,19 @@ function bescheinigungOeffnen() {
   $("bEmpfaenger").textContent = r.name;
   $("bBetreff").textContent = EINSTELLUNGEN.mail.betreff;
   $("bVorschau").innerHTML = mailVorschau(EINSTELLUNGEN, r.vorname);
-  $("bDatei").value = "";
+  dateiSetzen(null);
   $("bescheinigung").classList.remove("hidden");
+}
+
+// Ausgewählte Datei merken und anzeigen (über den Knopf oder per Drag & Drop)
+function dateiSetzen(datei) {
+  if (datei && !/\.pdf$/i.test(datei.name || "") && datei.type !== "application/pdf") {
+    meldung(`„${datei.name}“ ist kein PDF. Bitte die Bescheinigung als PDF auswählen.`, true);
+    return;
+  }
+  B_DATEI = datei || null;
+  $("bDateiname").textContent = B_DATEI ? B_DATEI.name : "noch keine Datei ausgewählt";
+  if (!B_DATEI) $("bDatei").value = "";
 }
 
 function bescheinigungSchliessen() {
@@ -237,7 +249,7 @@ function bescheinigungSchliessen() {
 
 async function bescheinigungAbschicken() {
   const r = B_ZEILE;
-  const datei = $("bDatei").files[0];
+  const datei = B_DATEI;
   if (!r) return;
   if (!datei) {
     meldung("Bitte zuerst die Bescheinigung (PDF) auswählen.", true);
@@ -290,6 +302,20 @@ function start() {
   $("btnBescheinigung").addEventListener("click", bescheinigungOeffnen);
   $("bAbbrechen").addEventListener("click", bescheinigungSchliessen);
   $("bSenden").addEventListener("click", bescheinigungAbschicken);
+  $("bWaehlen").addEventListener("click", () => $("bDatei").click());
+  $("bDatei").addEventListener("change", () => dateiSetzen($("bDatei").files[0] || null));
+  const ablage = $("bAblage");
+  ablage.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    ablage.classList.add("ziehen");
+  });
+  ablage.addEventListener("dragleave", () => ablage.classList.remove("ziehen"));
+  ablage.addEventListener("drop", (e) => {
+    e.preventDefault();
+    ablage.classList.remove("ziehen");
+    const f = e.dataTransfer && e.dataTransfer.files[0];
+    if (f) dateiSetzen(f);
+  });
   laden();
 }
 

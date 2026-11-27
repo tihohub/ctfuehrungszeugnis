@@ -182,6 +182,37 @@ button:disabled {
   margin-bottom: 8px;
 }
 
+.ablage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border: 2px dashed #d0d7de;
+  border-radius: 6px;
+}
+
+.ablage.ziehen {
+  border-color: #0969da;
+  background: #ddf4ff;
+}
+
+.dateiname {
+  font-weight: 600;
+}
+
+/* Das Dateifeld des Browsers wird versteckt; CT gestaltet es sonst unsichtbar. Bedient wird
+   es über den eigenen Knopf „PDF auswählen …“ oder per Drag & Drop. */
+.versteckt {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  opacity: 0 !important;
+  overflow: hidden !important;
+  pointer-events: none !important;
+}
+
 .vorschau {
   border: 1px solid #d0d7de;
   border-radius: 6px;

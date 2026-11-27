@@ -320,7 +320,13 @@ test("Bescheinigung senden: PDF hochladen, Mail mit Anhang, weiter nach Stufe 4"
   assert.match(await page.locator("#ctfz #bVorschau").innerText(), /^Liebe\(r\) David,/);
   assert.match(await page.locator("#ctfz #bVorschau").innerText(), /Wohnort Hessen/);
 
-  await page.setInputFiles("#ctfz #bDatei", PDF);
+  // Auswahl über den eigenen Knopf (das Dateifeld selbst ist wie in CT nicht bedienbar)
+  const [auswahl] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.click("#ctfz #bWaehlen"),
+  ]);
+  await auswahl.setFiles(PDF);
+  assert.equal(await page.locator("#ctfz #bDateiname").textContent(), "Bescheinigung David.pdf");
   let frage = "";
   page.once("dialog", (d) => {
     frage = d.message();
@@ -402,4 +408,28 @@ test("Aufräumen: alte eigene Bescheinigungen werden gelöscht, andere Dateien n
   assert.deepEqual((await dateien()).map((f) => f.id).sort(), [neu.id, fremd.id].sort());
   const w = await schreibAnfragen();
   assert.deepEqual(w.map((r) => `${r.method} ${r.path}`), [`DELETE /api/files/${alt.id}`]);
+});
+
+test("Bescheinigung senden: PDF per Drag & Drop, kein PDF wird abgelehnt", async () => {
+  const { page } = await oeffnen();
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  await waehle(page, 4);
+  await page.click("#ctfz #btnBescheinigung");
+  const ziehen = (name, typ) =>
+    page.evaluate(([n, t]) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File(["%PDF-1.4"], n, { type: t }));
+      const ziel = document.querySelector("#ctfz #bAblage");
+      ziel.dispatchEvent(new DragEvent("dragover", { dataTransfer: dt, bubbles: true, cancelable: true }));
+      ziel.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+    }, [name, typ]);
+  await ziehen("Foto.jpg", "image/jpeg");
+  assert.match(await page.locator("#ctfz #meldung").textContent(), /kein PDF/);
+  assert.equal(await page.locator("#ctfz #bDateiname").textContent(), "noch keine Datei ausgewählt");
+  await ziehen("Bescheinigung.pdf", "application/pdf");
+  assert.equal(await page.locator("#ctfz #bDateiname").textContent(), "Bescheinigung.pdf");
+  page.once("dialog", (d) => d.accept());
+  await page.click("#ctfz #bSenden");
+  await page.locator("#ctfz #meldung:not(.hidden)", { hasText: /^Bescheinigung an / }).waitFor();
+  assert.equal((await dateien()).length, 1);
 });
