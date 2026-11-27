@@ -1,6 +1,6 @@
 # Konzept: Führungszeugnisse in ChurchTools
 
-Stand: 26.11.2026 · Status: **Entwurf zur Abstimmung**
+Stand: 26.11.2026 · Status: **abgestimmt, Umsetzung läuft**
 
 ## 1. Ziel
 
@@ -60,7 +60,7 @@ flowchart LR
     KJF["KJF aktuell (331)"] -->|automatisch| S1["1 · FZ erforderlich<br/>(Gesamtbestand)"]
     S1 -->|automatisch, wenn in keiner Stufe 2–5| S2["2 · FZ fällig"]
     S2 -->|Annette: bei EC West gemeldet| S3["3 · FZ bei EC West gemeldet"]
-    S3 -->|Annette: PDF + Mail über Extension| S4["4 · FZ Bescheinigung verschickt"]
+    S3 -->|Annette: PDF + Mail über Extension| S4["4 · FZ Bescheinigung an MA gesendet"]
     S4 -->|Annette: Original eingesehen, Jahr eingetragen| S5["5 · FZ eingesehen"]
     S5 -->|Jahreslauf im Januar: Jahr ≤ aktuelles Jahr − 5| S2
 ```
@@ -74,7 +74,7 @@ Alle neuen Gruppen bekommen das Präfix **„KJF FZ“**, damit sie neben „KJF
 | 1 | **KJF FZ erforderlich** | dynamisch: Mitglied in 331 (Rollenauswahl wie bei 2249) | dynamisch: nicht mehr in 331 |
 | 2 | **KJF FZ fällig** | dynamisch: in Stufe 1 **und nicht** in Stufe 3, 4 oder 5 | dynamisch: sobald die Bedingung nicht mehr erfüllt ist |
 | 3 | **KJF FZ bei EC West gemeldet** | manuell (Annette bzw. Extension) | dynamisch: wenn in Stufe 4 oder 5 **oder** nicht mehr in Stufe 1 |
-| 4 | **KJF FZ Bescheinigung verschickt** | manuell (Extension nach Mailversand) | dynamisch: wenn in Stufe 5 **oder** nicht mehr in Stufe 1 |
+| 4 | **KJF FZ Bescheinigung an MA gesendet** | manuell (Extension nach Mailversand) | dynamisch: wenn in Stufe 5 **oder** nicht mehr in Stufe 1 |
 | 5 | **KJF FZ eingesehen** | manuell (Annette bzw. Extension) | dynamisch: nicht mehr in Stufe 1; im Jahreslauf über die Extension |
 
 Technischer Hinweis: Das automatische Entfernen in den Stufen 3–5 nutzt dasselbe Muster wie die bestehende Gruppe „KJF Präventionstraining Frist verstrichen“ (2264). Die Gruppe ist dynamisch, entfernt aber nur vorhandene Mitglieder, auf die die Regel zutrifft, und fügt niemanden hinzu.
@@ -90,7 +90,7 @@ Technischer Hinweis: Das automatische Entfernen in den Stufen 3–5 nutzt dassel
 | Gruppe | Auslöser | Schritte |
 |---|---|---|
 | 2 · FZ fällig | Person wird aufgenommen | **Folgeaufgabe** für Annette: „Bei EC West melden: {Name}“. Sie erledigt sich automatisch, sobald die Person in Stufe 3 ist. |
-| 4 · Bescheinigung verschickt | Person wird aufgenommen | **Warten 21 Tage** → Erinnerungsmail an die Person → **Wiederholen** (höchstens 2×, Abstand 21 Tage) |
+| 4 · Bescheinigung an MA gesendet | Person wird aufgenommen | **Warten 21 Tage** → Erinnerungsmail an die Person → **Wiederholen** (höchstens 2 Erinnerungen, Abstand 21 Tage) → danach **Folgeaufgabe** für Annette: „Nachfassen: {Name}“ |
 | 5 · FZ eingesehen | Person wird aufgenommen | **Danke-Mail**: „Dein Führungszeugnis ist dokumentiert“ |
 
 Die erste Mail in Stufe 4 (mit PDF) verschickt die **Extension**, nicht die Routine. Routinen können keine personenbezogenen Anhänge auswählen.
@@ -99,7 +99,7 @@ Benachrichtigung an Annette bei neuen Mitarbeitenden: über die Folgeaufgabe in 
 
 ## 8. Extension „FZ-Übersicht“
 
-Die Extension läuft **in CT** mit den Rechten der angemeldeten Person (Annette). Sie braucht keinen eigenen Server, keine externen Dienste und kein Tracking. Annette muss sie nicht benutzen: Alles geht auch direkt in den Gruppen. Die Extension macht es aber einfacher.
+Die Extension läuft **in CT** (Kürzel `fuehrungszeugnis`, technischer Aufbau wie bei der Extension „CT Gruppenhierarchie“) mit den Rechten der angemeldeten Person (Annette). Sie braucht keinen eigenen Server, keine externen Dienste und kein Tracking. Annette muss sie nicht benutzen: Alles geht auch direkt in den Gruppen. Die Extension macht es aber einfacher.
 
 ### 8.1 Übersicht
 - Tabelle aller Personen aus Stufe 1 mit Name, KJF-Bereich (z. B. Jungschar), aktueller Stufe, **seit wann** in dieser Stufe, Jahr letztes FZ und „gültig bis“
@@ -142,22 +142,35 @@ Die Extension läuft **in CT** mit den Rechten der angemeldeten Person (Annette)
 
 | Wer | Braucht |
 |---|---|
-| **Annette** | Stufen 1–5 sehen; Mitglieder in den Stufen 3–5 hinzufügen und entfernen; Personenfeld „Jahr letztes FZ“ sehen und bearbeiten; Mails an Gruppenmitglieder senden; Dateien hochladen; Extension nutzen |
+| **Annette** | Stufen 1–5 sehen; **„Teilnehmer dieser Gruppe bearbeiten“** (`edit group memberships of group`) für die Stufen 3–5; Personenfeld „Jahr letztes FZ“ sehen und bearbeiten; Mails an Gruppenmitglieder senden; Dateien hochladen; Extension nutzen |
 | **Tim (Admin)** | einmalige Einrichtung der Gruppen, Regeln und Routinen |
-| **Lese-Benutzer (API)** | nur Lesen, für Entwicklung und Tests. Das vorübergehend vergebene Recht „Berechtigungen verwalten“ wird wieder entzogen. |
+| **API-Benutzer „Tim Admin Schreibend“** | für Entwicklung und Tests: Lesen; Schreiben **nur** in den TEST-Gruppen 0–5 (`edit group memberships of group`). Keine globalen Rechte wie „Gruppenteilnehmer bearbeiten“, „Teilnehmer aller Gruppen eines Gruppentyps bearbeiten“ oder „Berechtigungen verwalten“. |
+
+Getestet am 26.11.2026: Das gruppenbezogene Recht „Teilnehmer dieser Gruppe bearbeiten“ reicht, um Mitglieder per API aufzunehmen und zu entfernen. „Gruppe bearbeiten“ allein reicht nicht.
 
 ## 10. Offene Punkte
 
 1. **Altersgrenze 14:** CT kennt nur feste Stichtage, z. B. `Geburtstag ≤ 18.01.2013`. Möglichkeiten: das Stichdatum beim Jahreslauf anpassen (die Extension zeigt den richtigen Wert an) oder vorerst ohne Altersfilter arbeiten.
 2. **Benachrichtigung an Annette:** Folgeaufgabe oder Leiterbenachrichtigung (siehe 7), testen.
-3. **Erinnerungen:** Abstand (21 Tage?) und Anzahl festlegen. Testen, ob eine laufende Routine endet, wenn die Person die Gruppe verlässt.
+3. **Erinnerungen:** Festgelegt: alle 21 Tage, höchstens 2 Erinnerungen, danach Folgeaufgabe für Annette. Noch testen, ob eine laufende Routine endet, wenn die Person die Gruppe verlässt.
 4. **Mailtexte** mit Annette formulieren: Bescheinigung, Erinnerung, Danke.
-5. **Mail mit Anhang über die API** testen (CT-Aktion `send-member-email` mit `attachmentIds`).
+5. **Mail mit Anhang über die API** testen (CT-Aktion `send-member-email` mit `attachmentIds`). Außerdem prüfen, ob schreibende Anfragen aus der CT-Sitzung ein CSRF-Token brauchen.
 6. **Präventionstraining:** Später prüfen, ob die Extension auch dessen Stufen anzeigt (gemeinsamer Januar-Lauf).
 
 ## 11. Einführung und Test
 
-1. **Testgruppen anlegen**, z. B. mit dem Präfix „TEST KJF FZ“, inklusive Testpersonen. Die Routinen sind zunächst ausgeschaltet.
+1. **Testgruppen anlegen** ✅ (26.11.2026). Die Routinen sind zunächst ausgeschaltet.
+
+   | Gruppe | ID | Rolle im Test |
+   |---|---|---|
+   | TEST 0 KJF aktuell | 2410 | manuell, ersetzt „KJF aktuell“ (331), enthält die Testpersonen |
+   | TEST 1 KJF FZ erforderlich | 2392 | dynamisch aus TEST 0 |
+   | TEST 2 KJF FZ fällig | 2395 | dynamisch |
+   | TEST 3 KJF FZ bei EC West gemeldet | 2398 | manuell, entfernt dynamisch |
+   | TEST 4 KJF FZ Bescheinigung an MA gesendet | 2401 | manuell, entfernt dynamisch |
+   | TEST 5 KJF FZ eingesehen | 2404 | manuell, entfernt dynamisch |
+
+   Die dynamischen Regeln entsprechen Abschnitt 5, nur mit TEST 0 statt 331.
 2. **Extension entwickeln** und gegen die Testgruppen testen: Übersicht, Stufenwechsel, Mailversand mit PDF an eine eigene Testadresse.
 3. **Routinen einzeln einschalten** und testen.
 4. **Echte Gruppen anlegen.** Die Routine in Stufe 2 bleibt **ausgeschaltet**.
