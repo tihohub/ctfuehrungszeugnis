@@ -76,6 +76,19 @@ test("ZIP enthält index.html und assets/ direkt im Wurzelverzeichnis, mit absol
   }
 });
 
+test("Test-ZIP: eindeutige Kennung an Verweisen, Versionsanzeige und Dateiname", () => {
+  const out = execFileSync("python3", ["tools/build_extension.py", "v0.9", "--test"]).toString().trim();
+  const m = out.match(/ct-fuehrungszeugnis-extension-0\.9-test(\d{8}-\d{6})\.zip$/);
+  assert.ok(m, out);
+  const kennung = `v0.9-test${m[1]}`;
+  const index = readFileSync("dist/extension/index.html", "utf8");
+  assert.ok(index.includes(`style.css?v=${kennung}"`));
+  assert.ok(index.includes(`app.js?v=${kennung}"`));
+  assert.ok(readFileSync("dist/extension/assets/app.js", "utf8").includes(`"${kennung}"`));
+  // danach wieder den normalen Stand für die übrigen Tests bauen
+  execFileSync("python3", ["tools/build_extension.py", "v0.1"]);
+});
+
 test("Übersicht: Zähler, Zeilen, Hinweise; nur lesende Anfragen", async () => {
   const { page, errors } = await oeffnen();
   await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();

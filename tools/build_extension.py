@@ -15,8 +15,15 @@ So bettet CT eine Extension ein (beobachtet, siehe AGENTS.md):
 
 Aufruf: python3 tools/build_extension.py v0.1
 Ergebnis: dist/extension/ (entpackt) und dist/ct-fuehrungszeugnis-extension-0.1.zip
+
+Test-ZIP (zum Ausprobieren vor einem Release): python3 tools/build_extension.py v0.1 --test
+Hängt eine eindeutige Kennung an (z. B. v0.1-test20261127-1526). Sie steht an den Verweisen
+(?v=…), in der Versionsanzeige der Extension und im Dateinamen
+(ct-fuehrungszeugnis-extension-0.1-test20261127-1526.zip). So lädt der Browser nach dem
+Hochladen eines weiteren Test-ZIPs keine alten Dateien aus seinem Zwischenspeicher.
 """
 import re, shutil, sys, zipfile
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -83,9 +90,11 @@ def scope_css(css):
     return "".join(out)
 
 
-def main(version):
+def main(version, test=False):
     if not re.fullmatch(r"v\d+(\.\d+)*", version):
         sys.exit(f"Ungültige Version: {version!r} (erwartet z. B. v0.1)")
+    if test:
+        version = f"{version}-test{datetime.now().strftime('%Y%m%d-%H%M%S')}"
     web = {n: (ROOT / "web" / n).read_text(encoding="utf-8") for n in SKRIPTE + ("index.html", "style.css")}
 
     # Programm: alle Skripte in einer Datei
@@ -131,4 +140,5 @@ def main(version):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "")
+    args = [a for a in sys.argv[1:] if a != "--test"]
+    main(args[0] if args else "", test="--test" in sys.argv[1:])
