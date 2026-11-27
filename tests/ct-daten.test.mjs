@@ -8,10 +8,10 @@ import { readFileSync } from "node:fs";
 const code = ["web/einstellungen.js", "web/ct-daten.js"]
   .map((f) => readFileSync(f, "utf8"))
   .join("\n");
-const { EINSTELLUNGEN, aufbereiten, zaehlen, filtern, fzJahrLesen, aktionMoeglich, schreibGruppe, entfernGruppe } =
+const { EINSTELLUNGEN, aufbereiten, zaehlen, filtern, fzJahrLesen, aktionMoeglich, schreibGruppe, entfernGruppe, eigeneAltDatei, mailVorschau } =
   new Function(
     code +
-      "\nreturn { EINSTELLUNGEN, aufbereiten, zaehlen, filtern, fzJahrLesen, aktionMoeglich, schreibGruppe, entfernGruppe };",
+      "\nreturn { EINSTELLUNGEN, aufbereiten, zaehlen, filtern, fzJahrLesen, aktionMoeglich, schreibGruppe, entfernGruppe, eigeneAltDatei, mailVorschau };",
   )();
 
 const E = EINSTELLUNGEN;
@@ -135,4 +135,25 @@ test("Schutz: entfernt wird nur aus den Gruppen der Stufen 2–4", () => {
 test("Zeilen kennen alle Stufen der Person", () => {
   const z = aufbereiten(E, { 1: [m(1, "2020-01-01")], 3: [m(1, "2027-01-10")], 4: [m(1, "2027-01-15")] }, [p(1, null)], HEUTE);
   assert.deepEqual(z[0].stufenListe, [3, 4]);
+});
+
+test("Bescheinigung: nur für Personen in Stufe 3", () => {
+  assert.equal(aktionMoeglich("bescheinigung", { stufe: 3, inStufe1: true }), true);
+  assert.equal(aktionMoeglich("bescheinigung", { stufe: 2, inStufe1: true }), false);
+  assert.equal(aktionMoeglich("bescheinigung", { stufe: 3, inStufe1: false }), false);
+});
+
+test("Aufräumen: nur eigene Dateien und erst nach der Wartezeit", () => {
+  const jetzt = new Date("2027-01-18T12:00:00Z");
+  const f = (name, zeit) => ({ id: 1, name, createdDate: zeit });
+  assert.equal(eigeneAltDatei(E, f(E.anhangName, "2027-01-18T10:00:00Z"), jetzt), true);
+  assert.equal(eigeneAltDatei(E, f(E.anhangName, "2027-01-18T11:30:00Z"), jetzt), false); // zu frisch
+  assert.equal(eigeneAltDatei(E, f("Arbeitsvertrag.pdf", "2020-01-01T00:00:00Z"), jetzt), false);
+  assert.equal(eigeneAltDatei(E, f(E.anhangName, "kein Datum"), jetzt), false);
+});
+
+test("Mailvorschau: Vorname eingesetzt und gegen HTML geschützt", () => {
+  assert.match(mailVorschau(E, "Anna"), /^<p>Liebe\(r\) Anna,/);
+  assert.match(mailVorschau(E, "<b>X</b>"), /&#60;b&#62;X/);
+  assert.doesNotMatch(mailVorschau(E, "Anna"), /\{\{\{/);
 });

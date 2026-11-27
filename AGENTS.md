@@ -56,13 +56,19 @@ Führungszeugnisse (FZ) für Mitarbeitende im Bereich Kinder, Jugend und Familie
     niedrigeren Stufen entfernen). Stufe 1 wird nie geändert; aus Stufe 5 wird nur im
     Jahreslauf entfernt (eigene, noch zu besprechende Funktion),
   - das Personenfeld „Jahr letztes Führungszeugnis“,
-  - der Mailversand an Mitglieder der FZ-Gruppen (inkl. Anhang der Bescheinigung).
+  - der Mailversand an Mitglieder der FZ-Gruppen (inkl. Anhang der Bescheinigung),
+  - das vorübergehende Ablegen der Bescheinigung als Dokument bei der Person, immer unter
+    dem festen Namen aus `einstellungen.js` (`anhangName`). Gelöscht werden nur Dateien mit
+    genau diesem Namen; andere Dokumente einer Person werden nie angefasst.
   Diese Grenzen sind zusätzlich im Code abgesichert (`schreibGruppe`, `entfernGruppe` in
   `web/ct-daten.js`). Jede weitere ändernde Funktion muss vorher mit dem Inhaber besprochen
   werden.
 - Vor jeder Änderung fragt die Extension mit den Namen der betroffenen Personen nach.
 - Schreibende Anfragen schicken das CSRF-Token von CT (`/csrftoken`) mit.
-- Hochgeladene Bescheinigungen (PDF) werden nach dem Versand in CT wieder gelöscht.
+- Hochgeladene Bescheinigungen (PDF) werden nach dem Versand in CT wieder gelöscht. Weil CT
+  die Mail im Hintergrund verschickt, geschieht das frühestens nach der eingestellten
+  Wartezeit (`anhangLoeschenNachMinuten`, 60 Minuten) beim nächsten Öffnen der Extension.
+  Scheitert schon der Versandauftrag, wird die Datei sofort gelöscht.
 - Inhalte von Führungszeugnissen werden nie gespeichert. Festgehalten wird nur das Jahr
   und durch die Gruppe „FZ eingesehen“ die Einsichtnahme (§ 72a SGB VIII).
 - Die Gruppen-IDs stehen in einer Einstellung, nicht fest im Code (TEST- und echte

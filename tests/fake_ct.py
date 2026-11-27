@@ -14,6 +14,11 @@ CSRF-Token aus /csrftoken. Aufnehmen nur in die Stufen 3–5, entfernen nur aus 
 Tests, dass die Extension die alte Stufe selbst entfernt. Bei Greta (7) lehnt der Schein-CT
 das Setzen des Personenfelds ab, bei David (4) das Entfernen aus einer Gruppe.
 
+Bescheinigung senden: Dokumente bei Personen (POST/GET /files/person/{id}, DELETE
+/files/{id}) und der Mailauftrag (POST /bulkjobs/group_membership/send-member-email/
+enqueue). /_test/files zeigt alle Dateien, /_test/datei legt eine Datei an (zum Testen des
+Aufräumens), /_test/mailfehler lässt den nächsten Mailauftrag scheitern.
+
 Die Daten hängen vom heutigen Datum ab, damit „seit“, „wartet lange“ und „läuft dieses
 Jahr ab“ in jedem Jahr gleich ausfallen:
 
@@ -28,6 +33,7 @@ Jahr ab“ in jedem Jahr gleich ausfallen:
   9 Ina Alt         Stufe 5, FZ vor 3 Jahren, zweistellig gespeichert (z. B. „23“)
 """
 import copy, json, os, re, sys
+from datetime import datetime, timezone
 from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
@@ -73,6 +79,8 @@ MITGLIEDER = {
     5: [(1, tage_her(300)), (2, tage_her(1500)), (8, tage_her(2000)), (9, tage_her(900))],
 }
 REQUESTS = []
+DATEIEN = {}  # id → {id, name, personId, createdDate}
+STATUS = {"mailfehler": False, "naechste_id": 500}
 ANFANG = copy.deepcopy((PERSONEN, MITGLIEDER))
 
 
@@ -81,6 +89,17 @@ def zuruecksetzen():
     PERSONEN.clear(); PERSONEN.update(p)
     MITGLIEDER.clear(); MITGLIEDER.update(m)
     REQUESTS.clear()
+    DATEIEN.clear()
+    STATUS.update({"mailfehler": False, "naechste_id": 500})
+
+
+def datei_anlegen(pid, name, alter_minuten=0):
+    STATUS["naechste_id"] += 1
+    fid = STATUS["naechste_id"]
+    zeit = datetime.now(timezone.utc) - timedelta(minutes=alter_minuten)
+    DATEIEN[fid] = {"id": fid, "name": name, "personId": pid,
+                    "createdDate": zeit.strftime("%Y-%m-%dT%H:%M:%SZ")}
+    return DATEIEN[fid]
 
 
 def mitglied(pid, seit, gid):
@@ -131,10 +150,14 @@ class Handler(BaseHTTPRequestHandler):
         if self.command in ("POST", "PUT", "PATCH"):
             n = int(self.headers.get("Content-Length") or 0)
             raw = self.rfile.read(n) if n else b""
-            try:
-                body = json.loads(raw or b"null")
-            except ValueError:
-                body = None
+            if "multipart/form-data" in (self.headers.get("Content-Type") or ""):
+                m = re.search(rb'name="files\[\]"; filename="([^"]*)"', raw)
+                body = {"datei": m.group(1).decode() if m else None, "groesse": len(raw)}
+            else:
+                try:
+                    body = json.loads(raw or b"null")
+                except ValueError:
+                    body = None
         if not u.path.startswith("/_test"):
             REQUESTS.append({"method": self.command, "path": u.path, "body": body,
                              "csrf": self.headers.get("CSRF-Token")})
@@ -146,6 +169,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, REQUESTS)
         if path == "/_test/reset":
             zuruecksetzen()
+            return self._send(200, {"ok": True})
+        if path == "/_test/files":
+            return self._send(200, list(DATEIEN.values()))
+        if path == "/_test/datei":
+            f = datei_anlegen(int(qs["person"][0]), qs["name"][0], int(qs.get("alter", ["0"])[0]))
+            return self._send(200, f)
+        if path == "/_test/mailfehler":
+            STATUS["mailfehler"] = True
             return self._send(200, {"ok": True})
         if EXT_DIR and path.startswith(f"/ccm/{KUERZEL}/assets/"):
             return self._file(path[len(f"/ccm/{KUERZEL}/") :])
@@ -167,6 +198,10 @@ class Handler(BaseHTTPRequestHandler):
             if stufe is None:
                 return self._send(404, {"message": "Not found"})
             return self._send(200, seite([mitglied(p, s, gid) for p, s in MITGLIEDER[stufe]], qs))
+        m = re.fullmatch(r"/api/files/person/(\d+)", path)
+        if m:
+            pid = int(m.group(1))
+            return self._send(200, {"data": [f for f in DATEIEN.values() if f["personId"] == pid]})
         if path == "/api/persons":
             ids = [int(i) for i in qs.get("ids[]", [])]
             return self._send(200, seite([person(i) for i in ids if i in PERSONEN], qs))
@@ -248,6 +283,13 @@ class Handler(BaseHTTPRequestHandler):
         path, _, _ = self._record()
         if not self._schreib_pruefung():
             return
+        m = re.fullmatch(r"/api/files/(\d+)", path)
+        if m:
+            if DATEIEN.pop(int(m.group(1)), None) is None:
+                return self._send(404, {"message": "Not found"})
+            self.send_response(204)
+            self.end_headers()
+            return
         m = re.fullmatch(r"/api/groups/(\d+)/members/(\d+)", path)
         if not m:
             return self._send(404, {"message": "Not found"})
@@ -260,7 +302,24 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
-        self._record()
+        path, _, body = self._record()
+        if not self._schreib_pruefung():
+            return
+        m = re.fullmatch(r"/api/files/person/(\d+)", path)
+        if m:
+            pid = int(m.group(1))
+            if pid not in PERSONEN or not body or not body.get("datei"):
+                return self._send(400, {"message": "Upload fehlerhaft"})
+            f = datei_anlegen(pid, body["datei"])
+            return self._send(200, {"data": [f]})
+        if path == "/api/bulkjobs/group_membership/send-member-email/enqueue":
+            if STATUS["mailfehler"]:
+                STATUS["mailfehler"] = False
+                return self._send(500, {"message": "Mailversand gestört"})
+            data = (body or {}).get("jobData") or {}
+            if any(a not in DATEIEN for a in data.get("attachmentIds", [])) or not data.get("subject"):
+                return self._send(400, {"message": "jobData fehlerhaft"})
+            return self._send(201, {"data": {"jobGuid": "TEST-GUID", "jobGroup": "x", "numberOfQueuedJobs": 1}})
         self._send(405, {"message": "nicht erlaubt"})
 
     def log_message(self, *a):

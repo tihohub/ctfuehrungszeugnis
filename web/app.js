@@ -4,6 +4,8 @@ const VERSION = "__CT_VERSION__";
 
 const $ = (id) => document.getElementById(id);
 let ZEILEN = [];
+let AUFGERAEUMT = false; // alte Bescheinigungen einmal pro Aufruf löschen
+let B_ZEILE = null; // Person, an die gerade eine Bescheinigung gesendet wird
 const AUSWAHL = new Set(); // ausgewählte Personen (IDs)
 
 function heuteText() {
@@ -72,6 +74,9 @@ function zeigeAuswahl() {
   $("auswahl").textContent = `${gewaehlt.length} ausgewählt`;
   $("btnGemeldet").disabled = !gewaehlt.some((r) => aktionMoeglich("gemeldet", r));
   $("btnEingesehen").disabled = !gewaehlt.some((r) => aktionMoeglich("eingesehen", r));
+  $("btnBescheinigung").disabled = !(
+    gewaehlt.length === 1 && aktionMoeglich("bescheinigung", gewaehlt[0])
+  );
   const sichtbar = filtern(ZEILEN, filterWerte());
   const alle = $("alleAuswaehlen");
   alle.checked = sichtbar.length > 0 && sichtbar.every((r) => AUSWAHL.has(r.personId));
@@ -146,6 +151,13 @@ async function laden() {
     zeigeTabelle();
     $("status").classList.add("hidden");
     $("inhalt").classList.remove("hidden");
+    if (!AUFGERAEUMT) {
+      AUFGERAEUMT = true;
+      // Im Hintergrund: versendete Bescheinigungen der letzten Wochen aus CT löschen
+      const ids = ZEILEN.filter((r) => [4, 5].includes(r.stufe) && r.tage !== null && r.tage <= 30)
+        .map((r) => r.personId);
+      anhaengeAufraeumen(EINSTELLUNGEN, ids).catch(() => {});
+    }
   } catch (e) {
     fehler("Die Daten konnten nicht geladen werden. " + e.message);
   }
@@ -207,6 +219,49 @@ function eingesehen() {
   );
 }
 
+function bescheinigungOeffnen() {
+  const r = ausgewaehlteZeilen()[0];
+  if (!r || !aktionMoeglich("bescheinigung", r)) return;
+  B_ZEILE = r;
+  $("bEmpfaenger").textContent = r.name;
+  $("bBetreff").textContent = EINSTELLUNGEN.mail.betreff;
+  $("bVorschau").innerHTML = mailVorschau(EINSTELLUNGEN, r.vorname);
+  $("bDatei").value = "";
+  $("bescheinigung").classList.remove("hidden");
+}
+
+function bescheinigungSchliessen() {
+  B_ZEILE = null;
+  $("bescheinigung").classList.add("hidden");
+}
+
+async function bescheinigungAbschicken() {
+  const r = B_ZEILE;
+  const datei = $("bDatei").files[0];
+  if (!r) return;
+  if (!datei) {
+    meldung("Bitte zuerst die Bescheinigung (PDF) auswählen.", true);
+    return;
+  }
+  if (!confirm(`Mail mit der Bescheinigung „${datei.name}“ an ${r.name} senden?`)) return;
+  $("bSenden").disabled = true;
+  meldung("Wird gesendet …");
+  try {
+    const offen = (await bescheinigungSenden(EINSTELLUNGEN, r, datei)) || [];
+    AUSWAHL.delete(r.personId);
+    bescheinigungSchliessen();
+    await laden();
+    let text = `Bescheinigung an ${r.name} gesendet. CT verschickt die Mail in den nächsten Minuten.`;
+    if (offen.length)
+      text += ` Hinweis: aus Stufe ${offen.join(", ")} nicht entfernt (wird beim täglichen Lauf bereinigt)`;
+    meldung(text);
+  } catch (e) {
+    meldung(`Nicht gesendet: ${e.message}`, true);
+  } finally {
+    $("bSenden").disabled = false;
+  }
+}
+
 function start() {
   $("version").textContent = VERSION.startsWith("__") ? "Entwicklungsversion" : VERSION;
   $("testHinweis").classList.toggle("hidden", !EINSTELLUNGEN.test);
@@ -232,6 +287,9 @@ function start() {
   });
   $("btnGemeldet").addEventListener("click", gemeldet);
   $("btnEingesehen").addEventListener("click", eingesehen);
+  $("btnBescheinigung").addEventListener("click", bescheinigungOeffnen);
+  $("bAbbrechen").addEventListener("click", bescheinigungSchliessen);
+  $("bSenden").addEventListener("click", bescheinigungAbschicken);
   laden();
 }
 

@@ -3,7 +3,8 @@
 // Einzige Stelle mit Anfragen an CT. Die Extension läuft innerhalb von CT (Adresse /ccm/…)
 // und nutzt die Anmeldung des Nutzers in CT. Ein Login-Token ist nicht nötig.
 // Geändert werden nur: Aufnahme in die Stufen 3–5, Entfernen aus den Stufen 2–4 beim
-// Weiterschieben und das FZ-Personenfeld (siehe AGENTS.md).
+// Weiterschieben, das FZ-Personenfeld, der Mailversand mit Bescheinigung und das
+// vorübergehende Ablegen der Bescheinigung bei der Person (siehe AGENTS.md).
 
 // ---- Anfragen an CT ----
 
@@ -109,6 +110,111 @@ async function ctSchreiben(method, path, body) {
   return r.status === 204 ? null : r.json().catch(() => null);
 }
 
+// Datei hochladen (multipart). CT erwartet das Feld „files[]“.
+async function ctHochladen(path, datei, dateiname) {
+  const headers = { Accept: "application/json" };
+  const token = await csrfToken();
+  if (token) headers["CSRF-Token"] = token;
+  const form = new FormData();
+  form.append("files[]", datei, dateiname);
+  let r;
+  try {
+    r = await fetch("/api" + path, {
+      method: "POST",
+      headers,
+      credentials: "same-origin",
+      cache: "no-store",
+      body: form,
+    });
+  } catch (e) {
+    throw new Error("Verbindungsfehler: CT nicht erreichbar");
+  }
+  if (!r.ok) {
+    let text = "";
+    try {
+      const d = await r.json();
+      text = d.translatedMessage || d.message || "";
+    } catch {}
+    if (r.status === 403) throw new Error("keine Berechtigung" + (text ? ` (${text})` : ""));
+    throw new Error(`HTTP ${r.status}${text ? ": " + text : ""}`);
+  }
+  const d = await r.json();
+  const f = Array.isArray(d.data) ? d.data[0] : d.data;
+  if (!f || !f.id) throw new Error("CT hat keine Datei-ID zurückgegeben");
+  return f;
+}
+
+// ---- Bescheinigung senden (Stufe 3 → 4) ----
+
+// Mail mit Anhang an eine Person über ihre Mitgliedschaft in der Gruppe einer Stufe.
+// CT verschickt die Mail im Hintergrund (Sammelauftrag).
+async function mailMitAnhang(einstellungen, stufe, mitgliedschaftId, dateiId) {
+  const gid = schreibGruppe(einstellungen, stufe);
+  return ctSchreiben("POST", "/bulkjobs/group_membership/send-member-email/enqueue", {
+    domainObjectIdentifiers: [mitgliedschaftId],
+    actionContext: { groupId: gid },
+    jobData: {
+      subject: einstellungen.mail.betreff,
+      body: einstellungen.mail.text,
+      attachmentIds: [dateiId],
+      addSignOutUrl: false,
+    },
+  });
+}
+
+// Ablauf „Bescheinigung senden“: PDF bei der Person ablegen → Mail mit Anhang über die
+// Mitgliedschaft in Stufe 3 → Person nach Stufe 4 weiterschieben. Das PDF wird später von
+// anhaengeAufraeumen() gelöscht, wenn der Versand sicher erledigt ist.
+async function bescheinigungSenden(einstellungen, zeile, datei) {
+  if (zeile.stufe !== 3 || !zeile.mitgliedschaft[3]) throw new Error("Person ist nicht in Stufe 3");
+  if (!datei || !/\.pdf$/i.test(datei.name || "")) throw new Error("Bitte eine PDF-Datei auswählen");
+  const f = await ctHochladen(`/files/person/${zeile.personId}`, datei, einstellungen.anhangName);
+  try {
+    await mailMitAnhang(einstellungen, 3, zeile.mitgliedschaft[3], f.id);
+  } catch (e) {
+    // Versand nicht angestoßen: Datei gleich wieder löschen
+    await ctSchreiben("DELETE", `/files/${f.id}`).catch(() => {});
+    throw e;
+  }
+  return weiterschieben(einstellungen, zeile, 4);
+}
+
+// Löscht von der Extension hochgeladene Bescheinigungen (erkennbar am Dateinamen), die älter
+// als die eingestellte Wartezeit sind. Andere Dokumente der Person bleiben unberührt.
+async function anhaengeAufraeumen(einstellungen, personIds, jetzt = new Date()) {
+  let geloescht = 0;
+  for (const pid of personIds) {
+    let dateien = [];
+    try {
+      dateien = (await ctGet(`/files/person/${pid}`)).data || [];
+    } catch {
+      continue;
+    }
+    for (const f of dateien) {
+      if (!eigeneAltDatei(einstellungen, f, jetzt)) continue;
+      try {
+        await ctSchreiben("DELETE", `/files/${f.id}`);
+        geloescht += 1;
+      } catch {}
+    }
+  }
+  return geloescht;
+}
+
+// Ist das eine von der Extension hochgeladene Bescheinigung, die gelöscht werden darf?
+function eigeneAltDatei(einstellungen, f, jetzt) {
+  if (!f || f.name !== einstellungen.anhangName) return false;
+  const zeit = Date.parse(f.modifiedDate || f.createdDate || f.date || "");
+  if (!Number.isFinite(zeit)) return false;
+  return jetzt.getTime() - zeit >= einstellungen.anhangLoeschenNachMinuten * 60000;
+}
+
+// Vorschau des Mailtextes mit Vornamen (nur zur Anzeige in der Extension)
+function mailVorschau(einstellungen, vorname) {
+  const sicher = String(vorname || "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  return einstellungen.mail.text.replaceAll("{{{person.firstName}}}", sicher);
+}
+
 // Schutz: Nur in die Gruppen der Stufen 3–5 darf geschrieben werden
 function schreibGruppe(einstellungen, stufe) {
   if (![3, 4, 5].includes(stufe)) throw new Error(`In Stufe ${stufe} wird nicht geschrieben`);
@@ -198,6 +304,7 @@ function aufbereiten(einstellungen, mitglieder, personen, heute) {
         nachname: p.lastName ?? da.lastName ?? "",
         url: m.person?.frontendUrl || null,
         inStufe1: false,
+        mitgliedschaft: {},
         stufen: [],
         fzJahr: fzJahrLesen(p[einstellungen.fzFeld]),
       });
@@ -211,6 +318,7 @@ function aufbereiten(einstellungen, mitglieder, personen, heute) {
       const z = zeile(m);
       if (s.nr === 1) z.inStufe1 = true;
       else z.stufen.push({ nr: s.nr, seit: m.memberStartDate || null });
+      z.mitgliedschaft[s.nr] = m.id;
     }
   }
 
@@ -227,6 +335,8 @@ function aufbereiten(einstellungen, mitglieder, personen, heute) {
       return {
         personId: z.personId,
         name: `${z.nachname}, ${z.vorname}`.replace(/^, |, $/g, ""),
+        vorname: z.vorname,
+        mitgliedschaft: z.mitgliedschaft,
         url: z.url,
         stufe: aktuell ? aktuell.nr : null,
         stufenListe: z.stufen.map((s) => s.nr),
@@ -280,5 +390,6 @@ function aktionMoeglich(aktion, r) {
   if (!r.inStufe1) return false;
   if (aktion === "gemeldet") return r.stufe === 2 || r.stufe === null;
   if (aktion === "eingesehen") return true;
+  if (aktion === "bescheinigung") return r.stufe === 3;
   return false;
 }

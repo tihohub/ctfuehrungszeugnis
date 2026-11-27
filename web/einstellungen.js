@@ -25,4 +25,30 @@ const EINSTELLUNGEN = {
 
   // Ab so vielen Tagen in Stufe 3 oder 4 gilt eine Person als „wartet lange“
   warteTage: 21,
+
+  // Mail „Bescheinigung senden“ (Stufe 3 → 4). Vorläufig hier gepflegt; später ggf. als
+  // E-Mail-Vorlage in CT. {{{person.firstName}}} setzt CT beim Versand durch den Vornamen.
+  // [Eckige Klammern] ergänzt das Gemeindebüro.
+  mail: {
+    betreff: "Dein erweitertes Führungszeugnis für die Mitarbeit bei uns",
+    text: `<p>Liebe(r) {{{person.firstName}}},</p>
+<p>schön, dass du im Bereich Kinder, Jugend und Familie mitarbeitest! Dafür brauchen wir von allen ab 14 Jahren ein <b>erweitertes Führungszeugnis</b>.</p>
+<p>Im Anhang findest du eine <b>Bescheinigung vom EC West</b>. Mit ihr ist das Führungszeugnis für dich <b>kostenfrei</b>.</p>
+<p><b>So beantragst du es:</b></p>
+<ul>
+<li><b>Wohnort Mainz / Rheinland-Pfalz:</b> online beim Bürgeramt: [Link]. Gib an: [nötige Angaben]. Lade die Bescheinigung hoch.</li>
+<li><b>Wohnort Hessen:</b> online über das Bundesamt für Justiz (fuehrungszeugnis.bund.de). Dafür brauchst du einen Personalausweis mit Online-Ausweisfunktion. Ohne sie geht es persönlich beim Bürgeramt; die Bescheinigung bitte mitnehmen.</li>
+</ul>
+<p>Die Bearbeitung dauert etwa zwei Wochen. Bitte schick das <b>Original</b> des Führungszeugnisses an: [Adresse Gemeindebüro]. Wir sehen es ein und leiten es an den EC West weiter. Dort wird es nach der Erfassung vernichtet.</p>
+<p>Übrigens: Vom EC West bekommst du womöglich auch eine Erinnerung, dass dein Führungszeugnis erneuert werden muss. Das hat seine Richtigkeit.</p>
+<p>Danke und viele Grüße<br />[Annette, Gemeindebüro]</p>`,
+  },
+
+  // Die Bescheinigung wird vorübergehend als Dokument bei der Person abgelegt (Dateibereich
+  // „person“), als Anhang verschickt und danach wieder gelöscht. Am Dateinamen erkennt die
+  // Extension ihre eigenen Dateien; andere Dokumente der Person werden nie angefasst.
+  anhangName: "FZ-Bescheinigung-EC-West.pdf",
+  // Frühestens nach so vielen Minuten wird ein versendeter Anhang gelöscht (der Versand
+  // läuft in CT im Hintergrund und braucht die Datei noch).
+  anhangLoeschenNachMinuten: 60,
 };
