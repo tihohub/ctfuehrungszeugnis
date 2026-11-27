@@ -34,18 +34,21 @@ after(async () => {
 });
 
 async function oeffnen(angemeldet = true) {
+  await fetch(CT + "/_test/reset"); // frische Testdaten für jeden Test
   const ctx = await browser.newContext();
   if (angemeldet) await ctx.addCookies([{ name: "ct_session", value: "angemeldet", url: CT }]);
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
-    if (m.type() === "error") errors.push(m.text());
+    // erwartete Ablehnungen des Schein-CT (403) erscheinen als Browser-Fehler, nicht als Programmfehler
+    if (m.type() === "error" && !/status of 403/.test(m.text())) errors.push(m.text());
   });
   await page.goto(EXT);
   return { page, errors };
 }
 
+const nameAus = (zeile) => zeile.split("\t").map((t) => t.trim()).filter(Boolean)[0];
 const zeilenText = (page) =>
   page.locator("#ctfz tbody tr").evaluateAll((trs) => trs.map((tr) => tr.innerText));
 
@@ -117,8 +120,7 @@ test("Übersicht: Zähler, Zeilen, Hinweise; nur lesende Anfragen", async () => 
 test("Filter: Stufe, wartet lange, läuft ab, ohne Jahr, Suche, Zählerknopf", async () => {
   const { page } = await oeffnen();
   await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
-  const namen = async () =>
-    (await zeilenText(page)).map((t) => t.split("\t")[0]).sort();
+  const namen = async () => (await zeilenText(page)).map(nameAus).sort();
 
   await page.selectOption("#ctfz #filterStufe", "5");
   assert.deepEqual(await namen(), ["Aktuell, Anna", "Alt, Ina", "Bald, Ben", "Weg, Hans"]);
@@ -161,4 +163,130 @@ test("Gestaltung der Extension verändert CT nicht", async () => {
     .locator("#ct-nav .ct-table td")
     .evaluate((e) => getComputedStyle(e).borderBottomStyle);
   assert.equal(rahmen, "none");
+});
+
+// ---- Änderungen (v0.2) ----
+
+const schreibAnfragen = async () =>
+  (await (await fetch(CT + "/_test/requests")).json()).filter((r) => r.method !== "GET");
+const waehle = (page, id) => page.check(`#ctfz tr[data-person="${id}"] .wahl`);
+const zeileVon = (page, id) => page.locator(`#ctfz tr[data-person="${id}"]`).innerText();
+
+test("Knöpfe sind nur aktiv, wenn passende Personen ausgewählt sind", async () => {
+  const { page } = await oeffnen();
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  assert.equal(await page.locator("#ctfz #btnGemeldet").isDisabled(), true);
+  assert.equal(await page.locator("#ctfz #btnEingesehen").isDisabled(), true);
+  await waehle(page, 1); // Anna, Stufe 5: nur „eingesehen“ möglich
+  assert.equal(await page.locator("#ctfz #auswahl").textContent(), "1 ausgewählt");
+  assert.equal(await page.locator("#ctfz #btnGemeldet").isDisabled(), true);
+  assert.equal(await page.locator("#ctfz #btnEingesehen").isDisabled(), false);
+  await waehle(page, 3); // Clara, Stufe 2
+  assert.equal(await page.locator("#ctfz #btnGemeldet").isDisabled(), false);
+  await page.uncheck('#ctfz tr[data-person="1"] .wahl');
+  await page.uncheck('#ctfz tr[data-person="3"] .wahl');
+  await waehle(page, 8); // Hans, nicht in Stufe 1: keine Aktion
+  assert.equal(await page.locator("#ctfz #btnEingesehen").isDisabled(), true);
+});
+
+test("Bei EC West gemeldet: nur passende Personen, mit Rückfrage und CSRF-Token", async () => {
+  const { page, errors } = await oeffnen();
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  await waehle(page, 3); // Clara, Stufe 2
+  await waehle(page, 6); // Felix, ohne Stufe
+  await waehle(page, 1); // Anna, Stufe 5 → nicht betroffen
+  let frage = "";
+  page.once("dialog", (d) => {
+    frage = d.message();
+    d.accept();
+  });
+  await page.click("#ctfz #btnGemeldet");
+  await page.locator("#ctfz #meldung:not(.hidden)", { hasText: /Personen gespeichert/ }).waitFor();
+  assert.match(frage, /Neu, Clara/);
+  assert.match(frage, /Ohne, Felix/);
+  assert.doesNotMatch(frage, /Aktuell, Anna/);
+  assert.equal(await page.locator("#ctfz #meldung").textContent(), "2 von 2 Personen gespeichert.");
+  assert.match(await zeileVon(page, 3), /3 · Bei EC West gemeldet/);
+  assert.match(await zeileVon(page, 6), /3 · Bei EC West gemeldet/);
+  assert.match(await zeileVon(page, 6), /\(heute\)/);
+  // Anna bleibt ausgewählt, die gespeicherten nicht mehr
+  assert.equal(await page.locator("#ctfz #auswahl").textContent(), "1 ausgewählt");
+
+  const w = await schreibAnfragen();
+  // Clara wird sofort aus Stufe 2 entfernt; Felix war in keiner Stufe
+  assert.deepEqual(
+    w.map((r) => `${r.method} ${r.path}`),
+    [
+      "PUT /api/groups/2398/members/6",
+      "PUT /api/groups/2398/members/3",
+      "DELETE /api/groups/2419/members/3",
+    ],
+  );
+  assert.ok(w.every((r) => r.csrf === "csrf-test-token"));
+  assert.deepEqual(w[0].body, { groupMemberStatus: "active" });
+  assert.equal(await page.locator('#ctfz .zaehler-knopf[data-stufe="2"] .zahl').textContent(), "0");
+  assert.deepEqual(errors, []);
+});
+
+test("FZ eingesehen: Jahr setzen, Stufe 5; Fehler einzelner Personen werden gemeldet", async () => {
+  const { page } = await oeffnen();
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  const J = new Date().getFullYear();
+  assert.equal(await page.locator("#ctfz #fzJahr").inputValue(), String(J));
+  await page.fill("#ctfz #fzJahr", String(J - 1));
+  await waehle(page, 5); // Eva, Stufe 4
+  await waehle(page, 7); // Greta: Schein-CT verweigert das Feld
+  await waehle(page, 1); // Anna, schon Stufe 5: nur Jahr setzen
+  page.once("dialog", (d) => d.accept());
+  await page.click("#ctfz #btnEingesehen");
+  const m = page.locator("#ctfz #meldung.fehlerhaft:not(.hidden)");
+  await m.waitFor();
+  assert.match(await m.textContent(), /^2 von 3 Personen gespeichert\. Fehler: Doppelt, Greta: keine Berechtigung/);
+
+  assert.match(await zeileVon(page, 5), new RegExp(`5 · FZ eingesehen\\t.*\\t${J - 1}\\t${J + 4}`));
+  assert.match(await zeileVon(page, 1), new RegExp(`5 · FZ eingesehen\\t.*\\t${J - 1}\\t`));
+  // Greta bleibt unverändert in Stufe 4 und ausgewählt
+  assert.match(await zeileVon(page, 7), /4 · Bescheinigung an MA gesendet/);
+  assert.equal(await page.locator('#ctfz tr[data-person="7"] .wahl').isChecked(), true);
+
+  const w = (await schreibAnfragen()).map((r) => `${r.method} ${r.path} ${JSON.stringify(r.body)}`);
+  // Reihenfolge wie in der Tabelle; bei Greta scheitert das Jahr, daher keine weiteren
+  // Schritte. Eva kommt in Stufe 5 und wird sofort aus Stufe 4 entfernt.
+  assert.deepEqual(w, [
+    `PATCH /api/persons/7 {"jahr_letztes_f_hrungszeugnis":${J - 1}}`,
+    `PATCH /api/persons/5 {"jahr_letztes_f_hrungszeugnis":${J - 1}}`,
+    `PUT /api/groups/2404/members/5 {"groupMemberStatus":"active"}`,
+    `DELETE /api/groups/2401/members/5 null`,
+    `PATCH /api/persons/1 {"jahr_letztes_f_hrungszeugnis":${J - 1}}`,
+  ]);
+  // Eva steht nur noch in Stufe 5 (kein Hinweis „mehrere Stufen“)
+  assert.doesNotMatch(await zeileVon(page, 5), /mehreren Stufen/);
+});
+
+test("Abbrechen der Rückfrage und ungültiges Jahr ändern nichts", async () => {
+  const { page } = await oeffnen();
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  await waehle(page, 3);
+  page.once("dialog", (d) => d.dismiss());
+  await page.click("#ctfz #btnGemeldet");
+  await page.fill("#ctfz #fzJahr", "1800");
+  await page.click("#ctfz #btnEingesehen");
+  assert.match(await page.locator("#ctfz #meldung").textContent(), /gültiges Jahr/);
+  assert.deepEqual(await schreibAnfragen(), []);
+});
+
+test("Weiterschieben: scheitert das Entfernen der alten Stufe, gibt es einen Hinweis", async () => {
+  const { page } = await oeffnen();
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  await waehle(page, 4); // David, Stufe 3: Schein-CT verweigert das Entfernen
+  page.once("dialog", (d) => d.accept());
+  await page.click("#ctfz #btnEingesehen");
+  const m = page.locator("#ctfz #meldung:not(.hidden)", { hasText: /Personen gespeichert/ });
+  await m.waitFor();
+  assert.equal(
+    await m.textContent(),
+    "1 von 1 Personen gespeichert. Hinweis: Wartet, David: aus Stufe 3 nicht entfernt (wird beim täglichen Lauf bereinigt)",
+  );
+  assert.equal(await m.evaluate((e) => e.classList.contains("fehlerhaft")), false);
+  assert.match(await zeileVon(page, 4), /5 · FZ eingesehen.*mehreren Stufen: 3, 5/);
 });

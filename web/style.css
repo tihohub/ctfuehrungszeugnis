@@ -130,3 +130,49 @@ th {
 tr.warnung td {
   background: #fff8c5;
 }
+
+.aktionen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0;
+  padding: 8px 12px;
+  background: #f6f8fa;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+}
+
+.aktionen .trenner {
+  width: 1px;
+  height: 20px;
+  background: #d0d7de;
+  margin: 0 4px;
+}
+
+.aktionen input[type="number"] {
+  font: inherit;
+  width: 6em;
+  padding: 3px 6px;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+}
+
+button:disabled {
+  background: #8c959f;
+  border-color: #8c959f;
+  cursor: default;
+}
+
+.meldung {
+  border-radius: 6px;
+  padding: 8px 12px;
+  background: #dafbe1;
+  border: 1px solid #4ac26b;
+}
+
+.meldung.fehlerhaft {
+  background: #ffebe9;
+  border-color: #ff8182;
+  color: #cf222e;
+}

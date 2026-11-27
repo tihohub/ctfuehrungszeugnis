@@ -8,9 +8,11 @@ import { readFileSync } from "node:fs";
 const code = ["web/einstellungen.js", "web/ct-daten.js"]
   .map((f) => readFileSync(f, "utf8"))
   .join("\n");
-const { EINSTELLUNGEN, aufbereiten, zaehlen, filtern, fzJahrLesen } = new Function(
-  code + "\nreturn { EINSTELLUNGEN, aufbereiten, zaehlen, filtern, fzJahrLesen };",
-)();
+const { EINSTELLUNGEN, aufbereiten, zaehlen, filtern, fzJahrLesen, aktionMoeglich, schreibGruppe, entfernGruppe } =
+  new Function(
+    code +
+      "\nreturn { EINSTELLUNGEN, aufbereiten, zaehlen, filtern, fzJahrLesen, aktionMoeglich, schreibGruppe, entfernGruppe };",
+  )();
 
 const E = EINSTELLUNGEN;
 const HEUTE = "2027-01-18";
@@ -103,4 +105,34 @@ test("Zähler und Filter", () => {
   assert.deepEqual(filtern(z, { ...f, laeuftAb: true }).map((r) => r.personId), [2]);
   assert.deepEqual(filtern(z, { ...f, ohneJahr: true }).map((r) => r.personId).sort(), [1, 3]);
   assert.deepEqual(filtern(z, { ...f, suche: "n3" }).map((r) => r.personId), [3]);
+});
+
+test("Aktionen: wer kann gemeldet bzw. eingesehen werden", () => {
+  const r = (stufe, inStufe1 = true) => ({ stufe, inStufe1 });
+  assert.equal(aktionMoeglich("gemeldet", r(2)), true);
+  assert.equal(aktionMoeglich("gemeldet", r(null)), true);
+  assert.equal(aktionMoeglich("gemeldet", r(3)), false);
+  assert.equal(aktionMoeglich("gemeldet", r(5)), false);
+  assert.equal(aktionMoeglich("eingesehen", r(4)), true);
+  assert.equal(aktionMoeglich("eingesehen", r(5, false)), false);
+  assert.equal(aktionMoeglich("unbekannt", r(2)), false);
+});
+
+test("Schutz: geschrieben wird nur in die Gruppen der Stufen 3–5", () => {
+  assert.equal(schreibGruppe(E, 3), 2398);
+  assert.equal(schreibGruppe(E, 5), 2404);
+  assert.throws(() => schreibGruppe(E, 1), /nicht geschrieben/);
+  assert.throws(() => schreibGruppe(E, 2), /nicht geschrieben/);
+});
+
+test("Schutz: entfernt wird nur aus den Gruppen der Stufen 2–4", () => {
+  assert.equal(entfernGruppe(E, 2), 2419);
+  assert.equal(entfernGruppe(E, 4), 2401);
+  assert.throws(() => entfernGruppe(E, 1), /nicht entfernt/);
+  assert.throws(() => entfernGruppe(E, 5), /nicht entfernt/);
+});
+
+test("Zeilen kennen alle Stufen der Person", () => {
+  const z = aufbereiten(E, { 1: [m(1, "2020-01-01")], 3: [m(1, "2027-01-10")], 4: [m(1, "2027-01-15")] }, [p(1, null)], HEUTE);
+  assert.deepEqual(z[0].stufenListe, [3, 4]);
 });
