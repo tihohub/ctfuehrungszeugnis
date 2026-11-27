@@ -1,0 +1,132 @@
+/* CT Führungszeugnis – Gestaltung
+   In der Extension werden alle Regeln auf den eigenen Bereich beschränkt (siehe
+   tools/build_extension.py), damit die Oberfläche von CT unverändert bleibt. */
+
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  color: #1f2328;
+  margin: 0;
+}
+
+#app {
+  padding: 16px;
+  max-width: 1200px;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.kopf {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.kopf h1 {
+  font-size: 20px;
+  margin: 0;
+}
+
+.version {
+  color: #656d76;
+  font-size: 12px;
+}
+
+.test-hinweis {
+  background: #fff8c5;
+  border: 1px solid #d4a72c;
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid #0969da;
+  background: #0969da;
+  color: #fff;
+  border-radius: 6px;
+  padding: 4px 12px;
+}
+
+.status {
+  color: #656d76;
+}
+
+.fehler {
+  color: #cf222e;
+  background: #ffebe9;
+  border: 1px solid #ff8182;
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+
+.zaehler {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.zaehler-knopf {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  background: #f6f8fa;
+  color: #1f2328;
+  border: 1px solid #d0d7de;
+  min-width: 120px;
+  padding: 6px 12px;
+}
+
+.zaehler-knopf .zahl {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.filter input[type="search"] {
+  font: inherit;
+  padding: 3px 8px;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+}
+
+.anzahl {
+  color: #656d76;
+  margin: 4px 0;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid #d0d7de;
+  vertical-align: top;
+}
+
+th {
+  background: #f6f8fa;
+}
+
+tr.warnung td {
+  background: #fff8c5;
+}

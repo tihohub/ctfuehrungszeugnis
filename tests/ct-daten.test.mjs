@@ -1,0 +1,106 @@
+// Tests der Datenaufbereitung (ohne Browser und ohne CT)
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+// einstellungen.js und ct-daten.js sind normale Browser-Skripte; hier werden sie ohne Browser
+// ausgewertet und ihre Funktionen herausgereicht.
+const code = ["web/einstellungen.js", "web/ct-daten.js"]
+  .map((f) => readFileSync(f, "utf8"))
+  .join("\n");
+const { EINSTELLUNGEN, aufbereiten, zaehlen, filtern, fzJahrLesen } = new Function(
+  code + "\nreturn { EINSTELLUNGEN, aufbereiten, zaehlen, filtern, fzJahrLesen };",
+)();
+
+const E = EINSTELLUNGEN;
+const HEUTE = "2027-01-18";
+
+function m(personId, seit, vorname = "V" + personId, nachname = "N" + personId) {
+  return {
+    personId,
+    groupMemberStatus: "active",
+    memberStartDate: seit,
+    person: { frontendUrl: "/p/" + personId, domainAttributes: { firstName: vorname, lastName: nachname } },
+  };
+}
+const p = (id, fz) => ({ id, firstName: "V" + id, lastName: "N" + id, [E.fzFeld]: fz });
+
+test("FZ-Jahr: Zahl, Text, zweistellig, leer, unsinnig", () => {
+  assert.equal(fzJahrLesen(2023), 2023);
+  assert.equal(fzJahrLesen("2023"), 2023);
+  assert.equal(fzJahrLesen("22"), 2022);
+  assert.equal(fzJahrLesen(null), null);
+  assert.equal(fzJahrLesen(""), null);
+  assert.equal(fzJahrLesen("abc"), null);
+  assert.equal(fzJahrLesen(1850), null);
+});
+
+test("Stufe, seit, Tage und Gültigkeit", () => {
+  const z = aufbereiten(
+    E,
+    { 1: [m(1, "2020-01-01")], 2: [], 3: [m(1, "2026-12-19")], 4: [], 5: [] },
+    [p(1, 2021)],
+    HEUTE,
+  );
+  assert.equal(z.length, 1);
+  assert.equal(z[0].stufe, 3);
+  assert.equal(z[0].seit, "2026-12-19");
+  assert.equal(z[0].tage, 30);
+  assert.equal(z[0].wartetLange, true); // 30 > 21 Tage in Stufe 3
+  assert.equal(z[0].gueltigBis, 2026);
+  assert.equal(z[0].laeuftAb, true);
+  assert.equal(z[0].abgelaufen, true);
+  assert.deepEqual(z[0].hinweise, []);
+});
+
+test("läuft dieses Jahr ab, aber noch nicht abgelaufen", () => {
+  const z = aufbereiten(E, { 1: [m(1, "2020-01-01")], 5: [m(1, "2022-03-01")] }, [p(1, 2022)], HEUTE);
+  assert.equal(z[0].gueltigBis, 2027);
+  assert.equal(z[0].laeuftAb, true);
+  assert.equal(z[0].abgelaufen, false);
+});
+
+test("wartet lange nur in Stufe 3 und 4", () => {
+  const z = aufbereiten(E, { 1: [m(1, "2020-01-01")], 2: [m(1, "2026-01-01")] }, [p(1, null)], HEUTE);
+  assert.equal(z[0].wartetLange, false);
+  assert.equal(z[0].ohneJahr, true);
+});
+
+test("Hinweise: mehrere Stufen und nicht in Stufe 1; ohne Stufe", () => {
+  const z = aufbereiten(
+    E,
+    { 1: [m(1, "2020-01-01"), m(3, "2020-01-01")], 3: [m(1, "2027-01-10")], 4: [m(1, "2027-01-15")], 5: [m(2, "2025-01-01")] },
+    [p(1, null), p(2, 2025), p(3, null)],
+    HEUTE,
+  );
+  const nach = Object.fromEntries(z.map((r) => [r.personId, r]));
+  assert.equal(nach[1].stufe, 4); // höchste Stufe gilt als aktuell
+  assert.match(nach[1].hinweise.join(), /mehreren Stufen: 3, 4/);
+  assert.match(nach[2].hinweise.join(), /nicht in „FZ erforderlich“/);
+  assert.equal(nach[3].stufe, null);
+  // Sortierung: ohne Stufe zuerst, dann nach Stufe
+  assert.deepEqual(z.map((r) => r.personId), [3, 1, 2]);
+});
+
+test("nur aktive Mitgliedschaften zählen", () => {
+  const anfrage = { ...m(2, "2027-01-01"), groupMemberStatus: "requested" };
+  const z = aufbereiten(E, { 1: [m(1, "2020-01-01"), anfrage] }, [p(1, null), p(2, null)], HEUTE);
+  assert.deepEqual(z.map((r) => r.personId), [1]);
+});
+
+test("Zähler und Filter", () => {
+  const z = aufbereiten(
+    E,
+    { 1: [m(1, "x"), m(2, "x"), m(3, "x")], 2: [m(1, "2027-01-17")], 5: [m(2, "2022-01-01")] },
+    [p(1, null), p(2, 2022), p(3, null)],
+    HEUTE,
+  );
+  assert.deepEqual(zaehlen(E, z), { gesamt: 3, ohne: 1, 2: 1, 3: 0, 4: 0, 5: 1 });
+  const f = { stufe: "alle", wartetLange: false, laeuftAb: false, ohneJahr: false, suche: "" };
+  assert.equal(filtern(z, f).length, 3);
+  assert.deepEqual(filtern(z, { ...f, stufe: "5" }).map((r) => r.personId), [2]);
+  assert.deepEqual(filtern(z, { ...f, stufe: "ohne" }).map((r) => r.personId), [3]);
+  assert.deepEqual(filtern(z, { ...f, laeuftAb: true }).map((r) => r.personId), [2]);
+  assert.deepEqual(filtern(z, { ...f, ohneJahr: true }).map((r) => r.personId).sort(), [1, 3]);
+  assert.deepEqual(filtern(z, { ...f, suche: "n3" }).map((r) => r.personId), [3]);
+});
