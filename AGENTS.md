@@ -34,11 +34,14 @@ Führungszeugnisse (FZ) für Mitarbeitende im Bereich Kinder, Jugend und Familie
 - Übernommen wird als ein zusammengefasster Commit („Squash“).
 
 ### Versionen und Releases
-- Versionen werden **nur** über Git-Tags und GitHub Releases verwaltet, **nicht** über
-  Dateinamen. Dateinamen bleiben über Versionen gleich.
+- Die aktuelle Version steht in der Datei `VERSION` (z. B. `v0.3`). Ein Release entsteht,
+  wenn ein Pull Request mit geänderter `VERSION` nach `main` übernommen wird: Der
+  Release-Ablauf legt dann Tag und GitHub Release an. Nicht über Dateinamen: Dateinamen
+  bleiben über Versionen gleich.
+- Eine neue Version wird wie jede Änderung erst vorgeschlagen und nur nach Go erhöht.
 - Schema `vX.Y` mit einer Nachkommastelle (`v0.1`, `v0.2`, …, `v1.0`). Keine dritte Stelle.
-- Die Versionsnummer steht nicht fest im Code. Sie wird beim Release-Build aus dem
-  Tag eingesetzt. Ohne Release zeigt die Extension „Entwicklungsversion“.
+- Die Versionsnummer steht nicht fest im Code. Sie wird beim Release-Build eingesetzt.
+  Ohne Release zeigt die Extension „Entwicklungsversion“.
 - Fertige Pakete (ZIP der Extension) werden **nie** ins Repo eingecheckt. Sie werden
   per GitHub Actions gebaut und an das Release gehängt.
 
@@ -96,9 +99,11 @@ Führungszeugnisse (FZ) für Mitarbeitende im Bereich Kinder, Jugend und Familie
   - `ct-daten.test.mjs` – Datenaufbereitung und Schutzfunktionen ohne Browser
   - `extension.test.mjs` – Browser-Tests der gebauten Extension (Playwright)
 - `.github/workflows/tests.yml` – Tests bei jedem Pull Request
-- `.github/workflows/release.yml` – Release: per „Run workflow“ mit Version (z. B. `v0.2`)
-  oder Tag `v*`; nur von `main`; baut das ZIP und hängt es mit `.github/release-notes.md`
-  an das Release
+- `VERSION` – aktuelle Version; eine Änderung auf `main` startet das Release
+- `.github/workflows/release.yml` – Release: automatisch bei geänderter `VERSION` auf
+  `main` oder per „Run workflow“ mit Version; nur von `main`; gibt es die Version schon,
+  passiert beim automatischen Start nichts; baut das ZIP und hängt es mit
+  `.github/release-notes.md` an das Release
 
 ## Technische Hinweise zur CT-Extension
 Übernommen aus dem Projekt https://github.com/tihohub/ctgruppenhierarchie (beobachtet,
