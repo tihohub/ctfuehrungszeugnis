@@ -99,12 +99,25 @@ test("Übersicht: Zähler, Zeilen, Hinweise; nur lesende Anfragen", async () => 
     .locator("#ctfz .zaehler-knopf")
     .evaluateAll((bs) => bs.map((b) => b.innerText.replace(/\s+/g, " ").trim()));
   assert.deepEqual(zaehler, [
-    "FZ erforderlich (alle anzeigen) 8",
+    "alle anzeigen FZ erforderlich 8",
     "Schritt 1: FZ fällig 2",
     "Schritt 2: Bei EC West gemeldet 1",
     "Schritt 3: Bescheinigung an MA gesendet 2",
     "Schritt 4: FZ eingesehen 4",
   ]);
+  // Im Feld „FZ erforderlich“ steht wie bei den anderen Feldern der Name fett in der Mitte
+  assert.equal(
+    await page.locator('#ctfz .zaehler-knopf[data-stufe="alle"] .name').textContent(),
+    "FZ erforderlich",
+  );
+  // Unter jedem Feld ein Link zur Gruppe in CT
+  const links = await page
+    .locator("#ctfz .zaehler-feld .ct-link")
+    .evaluateAll((as) => as.map((a) => [a.getAttribute("href"), a.target, a.textContent]));
+  assert.deepEqual(
+    links,
+    [2392, 2419, 2398, 2401, 2404].map((id) => [`/groups/${id}`, "_blank", "Gruppe in CT öffnen"]),
+  );
   // „alle anzeigen“ ist gewählt und hervorgehoben
   assert.deepEqual(
     await page.locator("#ctfz .zaehler-knopf.aktiv").evaluateAll((bs) => bs.map((b) => b.dataset.stufe)),

@@ -76,7 +76,20 @@ button {
   width: 100%;
 }
 
+.zaehler-feld {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.zaehler-feld .ct-link {
+  font-size: 12px;
+  padding-left: 2px;
+}
+
 .zaehler-knopf {
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: flex-start;

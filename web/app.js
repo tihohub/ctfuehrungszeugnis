@@ -65,7 +65,7 @@ function zeigeZaehler() {
   const box = $("zaehler");
   box.replaceChildren();
   const gewaehlt = $("filterStufe").value;
-  const knopf = (wert, zeile1, zeile2, anzahl) => {
+  const knopf = (wert, gruppeId, zeile1, zeile2, anzahl) => {
     const b = el("button", {
       type: "button",
       class: "zaehler-knopf" + (wert === gewaehlt ? " aktiv" : ""),
@@ -77,11 +77,20 @@ function zeigeZaehler() {
       el("span", { class: "zahl", text: String(anzahl) }),
     );
     b.addEventListener("click", () => schrittWaehlen(wert));
-    box.append(b);
+    // Link zur Gruppe in CT (Adresse wie CT sie selbst als frontendUrl liefert)
+    const link = el("a", {
+      class: "ct-link",
+      href: `/groups/${gruppeId}`,
+      target: "_blank",
+      rel: "noopener",
+      text: "Gruppe in CT öffnen",
+    });
+    box.append(el("div", { class: "zaehler-feld" }, b, link));
   };
-  knopf("alle", "FZ erforderlich", "(alle anzeigen)", z.gesamt);
+  const gruppe = (nr) => EINSTELLUNGEN.stufen.find((s) => s.nr === nr).gruppeId;
+  knopf("alle", gruppe(1), "alle anzeigen", "FZ erforderlich", z.gesamt);
   for (const s of EINSTELLUNGEN.stufen)
-    if (s.nr > 1) knopf(String(s.nr), `Schritt ${schrittNr(s.nr)}:`, s.name, z[s.nr]);
+    if (s.nr > 1) knopf(String(s.nr), s.gruppeId, `Schritt ${schrittNr(s.nr)}:`, s.name, z[s.nr]);
 }
 
 function ausgewaehlteZeilen() {
