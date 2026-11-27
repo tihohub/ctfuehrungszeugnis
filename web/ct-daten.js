@@ -2,7 +2,8 @@
 //
 // Einzige Stelle mit Anfragen an CT. Die Extension läuft innerhalb von CT (Adresse /ccm/…)
 // und nutzt die Anmeldung des Nutzers in CT. Ein Login-Token ist nicht nötig.
-// Geschrieben wird nur in die Stufen 3–5 und in das FZ-Personenfeld (siehe AGENTS.md).
+// Geändert werden nur: Aufnahme in die Stufen 3–5, Entfernen aus den Stufen 2–4 beim
+// Weiterschieben und das FZ-Personenfeld (siehe AGENTS.md).
 
 // ---- Anfragen an CT ----
 
@@ -78,9 +79,10 @@ async function csrfToken() {
   return CSRF_TOKEN;
 }
 
-// Eine ändernde Anfrage (PUT, PATCH) an die CT-API
+// Eine ändernde Anfrage (PUT, PATCH, DELETE) an die CT-API
 async function ctSchreiben(method, path, body) {
-  const headers = { Accept: "application/json", "Content-Type": "application/json" };
+  const headers = { Accept: "application/json" };
+  if (method !== "DELETE") headers["Content-Type"] = "application/json";
   const token = await csrfToken();
   if (token) headers["CSRF-Token"] = token;
   let r;
@@ -90,7 +92,7 @@ async function ctSchreiben(method, path, body) {
       headers,
       credentials: "same-origin",
       cache: "no-store",
-      body: JSON.stringify(body ?? {}),
+      body: method === "DELETE" ? undefined : JSON.stringify(body ?? {}),
     });
   } catch (e) {
     throw new Error("Verbindungsfehler: CT nicht erreichbar");
@@ -113,6 +115,38 @@ function schreibGruppe(einstellungen, stufe) {
   const s = einstellungen.stufen.find((x) => x.nr === stufe);
   if (!s) throw new Error(`Stufe ${stufe} ist nicht eingestellt`);
   return s.gruppeId;
+}
+
+// Schutz: Entfernt wird nur aus den Gruppen der Stufen 2–4 (beim Weiterschieben)
+function entfernGruppe(einstellungen, stufe) {
+  if (![2, 3, 4].includes(stufe)) throw new Error(`Aus Stufe ${stufe} wird nicht entfernt`);
+  const s = einstellungen.stufen.find((x) => x.nr === stufe);
+  if (!s) throw new Error(`Stufe ${stufe} ist nicht eingestellt`);
+  return s.gruppeId;
+}
+
+// Person aus der Gruppe einer Stufe (2–4) entfernen
+async function ausStufeEntfernen(einstellungen, stufe, personId) {
+  const gid = entfernGruppe(einstellungen, stufe);
+  return ctSchreiben("DELETE", `/groups/${gid}/members/${personId}`);
+}
+
+// Person in eine höhere Stufe schieben: zuerst aufnehmen, dann aus allen niedrigeren
+// Stufen 2–4 entfernen, in denen sie noch steht. Die Gruppenregeln in CT würden das sonst
+// erst beim nächsten täglichen Lauf erledigen. Scheitert das Entfernen, ist die Person
+// trotzdem weitergeschoben; zurückgegeben werden die Stufen, aus denen sie nicht entfernt
+// werden konnte (der tägliche Lauf räumt sie auf).
+async function weiterschieben(einstellungen, zeile, ziel) {
+  if (!zeile.stufenListe.includes(ziel)) await inStufeAufnehmen(einstellungen, ziel, zeile.personId);
+  const offen = [];
+  for (const nr of zeile.stufenListe.filter((n) => n >= 2 && n < ziel)) {
+    try {
+      await ausStufeEntfernen(einstellungen, nr, zeile.personId);
+    } catch {
+      offen.push(nr);
+    }
+  }
+  return offen;
 }
 
 // Person als aktives Mitglied in die Gruppe einer Stufe (3–5) aufnehmen
@@ -195,6 +229,7 @@ function aufbereiten(einstellungen, mitglieder, personen, heute) {
         name: `${z.nachname}, ${z.vorname}`.replace(/^, |, $/g, ""),
         url: z.url,
         stufe: aktuell ? aktuell.nr : null,
+        stufenListe: z.stufen.map((s) => s.nr),
         seit: aktuell?.seit || null,
         tage,
         fzJahr: z.fzJahr,

@@ -8,10 +8,10 @@ import { readFileSync } from "node:fs";
 const code = ["web/einstellungen.js", "web/ct-daten.js"]
   .map((f) => readFileSync(f, "utf8"))
   .join("\n");
-const { EINSTELLUNGEN, aufbereiten, zaehlen, filtern, fzJahrLesen, aktionMoeglich, schreibGruppe } =
+const { EINSTELLUNGEN, aufbereiten, zaehlen, filtern, fzJahrLesen, aktionMoeglich, schreibGruppe, entfernGruppe } =
   new Function(
     code +
-      "\nreturn { EINSTELLUNGEN, aufbereiten, zaehlen, filtern, fzJahrLesen, aktionMoeglich, schreibGruppe };",
+      "\nreturn { EINSTELLUNGEN, aufbereiten, zaehlen, filtern, fzJahrLesen, aktionMoeglich, schreibGruppe, entfernGruppe };",
   )();
 
 const E = EINSTELLUNGEN;
@@ -123,4 +123,16 @@ test("Schutz: geschrieben wird nur in die Gruppen der Stufen 3–5", () => {
   assert.equal(schreibGruppe(E, 5), 2404);
   assert.throws(() => schreibGruppe(E, 1), /nicht geschrieben/);
   assert.throws(() => schreibGruppe(E, 2), /nicht geschrieben/);
+});
+
+test("Schutz: entfernt wird nur aus den Gruppen der Stufen 2–4", () => {
+  assert.equal(entfernGruppe(E, 2), 2419);
+  assert.equal(entfernGruppe(E, 4), 2401);
+  assert.throws(() => entfernGruppe(E, 1), /nicht entfernt/);
+  assert.throws(() => entfernGruppe(E, 5), /nicht entfernt/);
+});
+
+test("Zeilen kennen alle Stufen der Person", () => {
+  const z = aufbereiten(E, { 1: [m(1, "2020-01-01")], 3: [m(1, "2027-01-10")], 4: [m(1, "2027-01-15")] }, [p(1, null)], HEUTE);
+  assert.deepEqual(z[0].stufenListe, [3, 4]);
 });

@@ -7,11 +7,12 @@ Menüleiste). Merkt sich alle Anfragen (abrufbar unter /_test/requests), damit d
 prüfen können, was die Extension liest und schreibt. /_test/reset stellt die Testdaten
 wieder her.
 
-Änderungen wie in CT: Aufnahme in eine Gruppe (PUT …/members/{id}) und Personenfeld setzen
-(PATCH /persons/{id}), jeweils nur mit CSRF-Token aus /csrftoken. Geschrieben werden darf
-nur in die Stufen 3–5. Die automatischen Gruppenregeln werden nachgeahmt: Wer in eine
-höhere Stufe kommt, fällt aus den niedrigeren Stufen 2–4 heraus. Bei Greta (7) lehnt der
-Schein-CT das Setzen des Personenfelds ab (fehlende Berechtigung).
+Änderungen wie in CT: Aufnahme in eine Gruppe (PUT …/members/{id}), Entfernen
+(DELETE …/members/{id}) und Personenfeld setzen (PATCH /persons/{id}), jeweils nur mit
+CSRF-Token aus /csrftoken. Aufnehmen nur in die Stufen 3–5, entfernen nur aus den Stufen
+2–4. Die täglichen Gruppenregeln von CT werden bewusst NICHT nachgeahmt: So zeigen die
+Tests, dass die Extension die alte Stufe selbst entfernt. Bei Greta (7) lehnt der Schein-CT
+das Setzen des Personenfelds ab, bei David (4) das Entfernen aus einer Gruppe.
 
 Die Daten hängen vom heutigen Datum ab, damit „seit“, „wartet lange“ und „läuft dieses
 Jahr ab“ in jedem Jahr gleich ausfallen:
@@ -37,11 +38,12 @@ EXT_DIR = os.environ.get("CTFZ_EXT_DIR")
 KUERZEL = "fuehrungszeugnis"
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css"}
 # Wie in web/einstellungen.js
-STUFE_GRUPPE = {1: 2392, 2: 2395, 3: 2398, 4: 2401, 5: 2404}
+STUFE_GRUPPE = {1: 2392, 2: 2419, 3: 2398, 4: 2401, 5: 2404}
 SEITENGROESSE = 3  # klein, damit das seitenweise Laden getestet wird
 CSRF = "csrf-test-token"
 FELD = "jahr_letztes_f_hrungszeugnis"
 FELD_GESPERRT = {7}  # Personen, deren FZ-Feld nicht bearbeitet werden darf
+ENTFERNEN_GESPERRT = {4}  # Personen, die nicht aus einer Gruppe entfernt werden können
 
 HEUTE = date.today()
 J = HEUTE.year
@@ -224,9 +226,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404, {"message": "Person not found"})
         if all(p != pid for p, _ in MITGLIEDER[stufe]):
             MITGLIEDER[stufe].append((pid, HEUTE.isoformat()))
-        # Gruppenregeln nachahmen: aus den niedrigeren Stufen 2–4 fällt die Person heraus
-        for tiefer in range(2, stufe):
-            MITGLIEDER[tiefer] = [(p, s) for p, s in MITGLIEDER[tiefer] if p != pid]
         self._send(200, {"data": mitglied(pid, HEUTE.isoformat(), gid)})
 
     def do_PATCH(self):
@@ -245,11 +244,24 @@ class Handler(BaseHTTPRequestHandler):
         PERSONEN[pid] = (vn, nn, body[FELD])
         self._send(200, {"data": person(pid)})
 
+    def do_DELETE(self):
+        path, _, _ = self._record()
+        if not self._schreib_pruefung():
+            return
+        m = re.fullmatch(r"/api/groups/(\d+)/members/(\d+)", path)
+        if not m:
+            return self._send(404, {"message": "Not found"})
+        gid, pid = int(m.group(1)), int(m.group(2))
+        stufe = next((s for s, g in STUFE_GRUPPE.items() if g == gid), None)
+        if stufe not in (2, 3, 4) or pid in ENTFERNEN_GESPERRT:
+            return self._send(403, {"message": "Forbidden to delete a group member"})
+        MITGLIEDER[stufe] = [(p, s) for p, s in MITGLIEDER[stufe] if p != pid]
+        self.send_response(204)
+        self.end_headers()
+
     def do_POST(self):
         self._record()
         self._send(405, {"message": "nicht erlaubt"})
-
-    do_DELETE = do_POST
 
     def log_message(self, *a):
         pass

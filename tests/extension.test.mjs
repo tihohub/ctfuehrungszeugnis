@@ -213,12 +213,18 @@ test("Bei EC West gemeldet: nur passende Personen, mit Rückfrage und CSRF-Token
   assert.equal(await page.locator("#ctfz #auswahl").textContent(), "1 ausgewählt");
 
   const w = await schreibAnfragen();
+  // Clara wird sofort aus Stufe 2 entfernt; Felix war in keiner Stufe
   assert.deepEqual(
-    w.map((r) => `${r.method} ${r.path}`).sort(),
-    ["PUT /api/groups/2398/members/3", "PUT /api/groups/2398/members/6"],
+    w.map((r) => `${r.method} ${r.path}`),
+    [
+      "PUT /api/groups/2398/members/6",
+      "PUT /api/groups/2398/members/3",
+      "DELETE /api/groups/2419/members/3",
+    ],
   );
   assert.ok(w.every((r) => r.csrf === "csrf-test-token"));
   assert.deepEqual(w[0].body, { groupMemberStatus: "active" });
+  assert.equal(await page.locator('#ctfz .zaehler-knopf[data-stufe="2"] .zahl').textContent(), "0");
   assert.deepEqual(errors, []);
 });
 
@@ -244,13 +250,17 @@ test("FZ eingesehen: Jahr setzen, Stufe 5; Fehler einzelner Personen werden geme
   assert.equal(await page.locator('#ctfz tr[data-person="7"] .wahl').isChecked(), true);
 
   const w = (await schreibAnfragen()).map((r) => `${r.method} ${r.path} ${JSON.stringify(r.body)}`);
-  // Reihenfolge wie in der Tabelle; bei Greta scheitert das Jahr, daher keine Aufnahme in Stufe 5
+  // Reihenfolge wie in der Tabelle; bei Greta scheitert das Jahr, daher keine weiteren
+  // Schritte. Eva kommt in Stufe 5 und wird sofort aus Stufe 4 entfernt.
   assert.deepEqual(w, [
     `PATCH /api/persons/7 {"jahr_letztes_f_hrungszeugnis":${J - 1}}`,
     `PATCH /api/persons/5 {"jahr_letztes_f_hrungszeugnis":${J - 1}}`,
     `PUT /api/groups/2404/members/5 {"groupMemberStatus":"active"}`,
+    `DELETE /api/groups/2401/members/5 null`,
     `PATCH /api/persons/1 {"jahr_letztes_f_hrungszeugnis":${J - 1}}`,
   ]);
+  // Eva steht nur noch in Stufe 5 (kein Hinweis „mehrere Stufen“)
+  assert.doesNotMatch(await zeileVon(page, 5), /mehreren Stufen/);
 });
 
 test("Abbrechen der Rückfrage und ungültiges Jahr ändern nichts", async () => {
@@ -263,4 +273,20 @@ test("Abbrechen der Rückfrage und ungültiges Jahr ändern nichts", async () =>
   await page.click("#ctfz #btnEingesehen");
   assert.match(await page.locator("#ctfz #meldung").textContent(), /gültiges Jahr/);
   assert.deepEqual(await schreibAnfragen(), []);
+});
+
+test("Weiterschieben: scheitert das Entfernen der alten Stufe, gibt es einen Hinweis", async () => {
+  const { page } = await oeffnen();
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  await waehle(page, 4); // David, Stufe 3: Schein-CT verweigert das Entfernen
+  page.once("dialog", (d) => d.accept());
+  await page.click("#ctfz #btnEingesehen");
+  const m = page.locator("#ctfz #meldung:not(.hidden)", { hasText: /Personen gespeichert/ });
+  await m.waitFor();
+  assert.equal(
+    await m.textContent(),
+    "1 von 1 Personen gespeichert. Hinweis: Wartet, David: aus Stufe 3 nicht entfernt (wird beim täglichen Lauf bereinigt)",
+  );
+  assert.equal(await m.evaluate((e) => e.classList.contains("fehlerhaft")), false);
+  assert.match(await zeileVon(page, 4), /5 · FZ eingesehen.*mehreren Stufen: 3, 5/);
 });

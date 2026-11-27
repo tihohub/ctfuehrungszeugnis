@@ -162,26 +162,31 @@ async function ausfuehren(aktion, frage, schritt) {
   $("btnGemeldet").disabled = $("btnEingesehen").disabled = true;
   meldung("Wird gespeichert …");
   const fehlerListe = [];
+  const hinweise = [];
   let ok = 0;
   for (const r of betroffen) {
     try {
-      await schritt(r);
+      const offen = (await schritt(r)) || [];
       ok += 1;
       AUSWAHL.delete(r.personId);
+      if (offen.length)
+        hinweise.push(`${r.name}: aus Stufe ${offen.join(", ")} nicht entfernt (wird beim täglichen Lauf bereinigt)`);
     } catch (e) {
       fehlerListe.push(`${r.name}: ${e.message}`);
     }
   }
   await laden();
-  const text = `${ok} von ${betroffen.length} Personen gespeichert.`;
-  meldung(fehlerListe.length ? `${text} Fehler: ${fehlerListe.join(" · ")}` : text, fehlerListe.length > 0);
+  let text = `${ok} von ${betroffen.length} Personen gespeichert.`;
+  if (fehlerListe.length) text += ` Fehler: ${fehlerListe.join(" · ")}`;
+  if (hinweise.length) text += ` Hinweis: ${hinweise.join(" · ")}`;
+  meldung(text, fehlerListe.length > 0);
 }
 
 function gemeldet() {
   return ausfuehren(
     "gemeldet",
     "Diese Personen als „bei EC West gemeldet“ eintragen (Stufe 3)?",
-    (r) => inStufeAufnehmen(EINSTELLUNGEN, 3, r.personId),
+    (r) => weiterschieben(EINSTELLUNGEN, r, 3),
   );
 }
 
@@ -197,7 +202,7 @@ function eingesehen() {
     async (r) => {
       // Erst das Jahr, dann die Stufe: Scheitert das Jahr, bleibt die Stufe unverändert
       await fzJahrSetzen(EINSTELLUNGEN, r.personId, jahr);
-      if (r.stufe !== 5) await inStufeAufnehmen(EINSTELLUNGEN, 5, r.personId);
+      return weiterschieben(EINSTELLUNGEN, r, 5);
     },
   );
 }

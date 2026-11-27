@@ -11,7 +11,7 @@ const EINSTELLUNGEN = {
   // ist dort in genau einer Gruppe.
   stufen: [
     { nr: 1, name: "FZ erforderlich", gruppeId: 2392 },
-    { nr: 2, name: "FZ fällig", gruppeId: 2395 },
+    { nr: 2, name: "FZ fällig", gruppeId: 2419 },
     { nr: 3, name: "Bei EC West gemeldet", gruppeId: 2398 },
     { nr: 4, name: "Bescheinigung an MA gesendet", gruppeId: 2401 },
     { nr: 5, name: "FZ eingesehen", gruppeId: 2404 },
