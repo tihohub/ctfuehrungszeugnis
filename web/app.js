@@ -120,7 +120,11 @@ function zeigeTabelle() {
       ? `${datumDeutsch(r.seit)} (${r.tage === 0 ? "heute" : `${r.tage} ${r.tage === 1 ? "Tag" : "Tage"}`})`
       : "";
     const merkmale = [...r.hinweise];
-    if (r.wartetAufLauf) merkmale.push("noch nicht in der Gruppe, wird beim nächsten Lauf eingetragen");
+    if (r.wartetAufLauf)
+      merkmale.push(
+        "Neu – CT trägt die Person bis morgen automatisch in die Gruppe „FZ fällig“ ein. " +
+          "Nächster Schritt wie üblich: bei EC West melden.",
+      );
     if (r.wartetLange) merkmale.unshift("wartet lange");
     if (r.abgelaufen) merkmale.unshift("abgelaufen");
     else if (r.laeuftAb) merkmale.unshift("läuft dieses Jahr ab");

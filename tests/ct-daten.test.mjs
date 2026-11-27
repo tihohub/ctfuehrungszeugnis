@@ -118,7 +118,11 @@ test("Aktionen: wer kann gemeldet bzw. eingesehen werden", () => {
   assert.equal(aktionMoeglich("gemeldet", r(3)), false);
   assert.equal(aktionMoeglich("gemeldet", r(5)), false);
   assert.equal(aktionMoeglich("eingesehen", r(4)), true);
-  assert.equal(aktionMoeglich("eingesehen", r(5, false)), false);
+  assert.equal(aktionMoeglich("eingesehen", r(2)), false); // nur aus Schritt 3
+  assert.equal(aktionMoeglich("eingesehen", r(3)), false);
+  assert.equal(aktionMoeglich("eingesehen", r(5)), false);
+  assert.equal(aktionMoeglich("eingesehen", r(null)), false);
+  assert.equal(aktionMoeglich("eingesehen", r(4, false)), false);
   assert.equal(aktionMoeglich("unbekannt", r(2)), false);
 });
 

@@ -379,11 +379,13 @@ function filtern(zeilen, f) {
   );
 }
 
-// Welche Aktion ist für eine Zeile möglich? (nur für Personen aus „FZ erforderlich“)
+// Welche Aktion ist für eine Zeile möglich? Nur für Personen aus „FZ erforderlich“ und nur
+// in der Reihenfolge der Schritte: jede Aktion nur aus dem unmittelbar vorherigen Schritt.
+// (Ausnahmen wie ein ohne Bescheinigung vorgelegtes FZ werden direkt in CT erfasst.)
 function aktionMoeglich(aktion, r) {
   if (!r.inStufe1) return false;
-  if (aktion === "gemeldet") return r.stufe === 2 || r.stufe === null;
-  if (aktion === "eingesehen") return true;
-  if (aktion === "bescheinigung") return r.stufe === 3;
+  if (aktion === "gemeldet") return r.stufe === 2 || r.stufe === null; // Schritt 1
+  if (aktion === "bescheinigung") return r.stufe === 3; // Schritt 2
+  if (aktion === "eingesehen") return r.stufe === 4; // Schritt 3
   return false;
 }
