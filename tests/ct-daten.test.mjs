@@ -68,7 +68,7 @@ test("wartet lange nur in Stufe 3 und 4", () => {
   assert.equal(z[0].ohneJahr, true);
 });
 
-test("Hinweise: mehrere Stufen und nicht in Stufe 1; ohne Stufe", () => {
+test("Hinweise: mehrere Schritte, nicht in Stufe 1; nur Stufe 1 wird als „fällig“ angezeigt", () => {
   const z = aufbereiten(
     E,
     { 1: [m(1, "2020-01-01"), m(3, "2020-01-01")], 3: [m(1, "2027-01-10")], 4: [m(1, "2027-01-15")], 5: [m(2, "2025-01-01")] },
@@ -77,10 +77,14 @@ test("Hinweise: mehrere Stufen und nicht in Stufe 1; ohne Stufe", () => {
   );
   const nach = Object.fromEntries(z.map((r) => [r.personId, r]));
   assert.equal(nach[1].stufe, 4); // höchste Stufe gilt als aktuell
-  assert.match(nach[1].hinweise.join(), /mehreren Stufen: 3, 4/);
+  assert.match(nach[1].hinweise.join(), /mehreren Schritten: 2, 3/);
   assert.match(nach[2].hinweise.join(), /nicht in „FZ erforderlich“/);
   assert.equal(nach[3].stufe, null);
-  // Sortierung: ohne Stufe zuerst, dann nach Stufe
+  assert.equal(nach[3].anzeigeStufe, 2); // nur in Stufe 1 → als „fällig“ angezeigt
+  assert.equal(nach[3].wartetAufLauf, true);
+  assert.equal(nach[1].wartetAufLauf, false);
+  assert.equal(nach[2].anzeigeStufe, 5);
+  // Sortierung nach angezeigtem Schritt
   assert.deepEqual(z.map((r) => r.personId), [3, 1, 2]);
 });
 
@@ -97,11 +101,11 @@ test("Zähler und Filter", () => {
     [p(1, null), p(2, 2022), p(3, null)],
     HEUTE,
   );
-  assert.deepEqual(zaehlen(E, z), { gesamt: 3, ohne: 1, 2: 1, 3: 0, 4: 0, 5: 1 });
+  assert.deepEqual(zaehlen(E, z), { gesamt: 3, 2: 2, 3: 0, 4: 0, 5: 1 }); // Person 3 zählt zu „fällig“
   const f = { stufe: "alle", wartetLange: false, laeuftAb: false, ohneJahr: false, suche: "" };
   assert.equal(filtern(z, f).length, 3);
   assert.deepEqual(filtern(z, { ...f, stufe: "5" }).map((r) => r.personId), [2]);
-  assert.deepEqual(filtern(z, { ...f, stufe: "ohne" }).map((r) => r.personId), [3]);
+  assert.deepEqual(filtern(z, { ...f, stufe: "2" }).map((r) => r.personId).sort(), [1, 3]);
   assert.deepEqual(filtern(z, { ...f, laeuftAb: true }).map((r) => r.personId), [2]);
   assert.deepEqual(filtern(z, { ...f, ohneJahr: true }).map((r) => r.personId).sort(), [1, 3]);
   assert.deepEqual(filtern(z, { ...f, suche: "n3" }).map((r) => r.personId), [3]);
@@ -147,4 +151,9 @@ test("Mailvorschau: Vorname eingesetzt und gegen HTML geschützt", () => {
   assert.match(mailVorschau(E, "Anna"), /^<p>Liebe\(r\) Anna,/);
   assert.match(mailVorschau(E, "<b>X</b>"), /&#60;b&#62;X/);
   assert.doesNotMatch(mailVorschau(E, "Anna"), /\{\{\{/);
+});
+
+test("Schritt-Nummern: Stufe 2–5 heißen Schritt 1–4", () => {
+  const { schrittNr } = new Function(code + "\nreturn { schrittNr };")();
+  assert.deepEqual([1, 2, 3, 4, 5].map(schrittNr), [null, 1, 2, 3, 4]);
 });
