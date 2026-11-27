@@ -1,0 +1,12 @@
+{
+  "name": "ct-fuehrungszeugnis",
+  "private": true,
+  "description": "CT Führungszeugnis – Entwicklungswerkzeuge (Tests). Für die Nutzung der Extension nicht nötig.",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}
