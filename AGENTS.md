@@ -47,11 +47,18 @@ Führungszeugnisse (FZ) für Mitarbeitende im Bereich Kinder, Jugend und Familie
   an Dritte, keine Telemetrie, kein Tracking, keine fremden Server oder CDNs.
 - Die Extension nutzt die bestehende CT-Sitzung des angemeldeten Nutzers. Login-Tokens
   werden weder benötigt noch gespeichert.
-- Geschrieben wird **nur**:
-  - in die konfigurierten FZ-Gruppen (Stufen 3–5: Mitglieder aufnehmen und entfernen),
-  - in das Personenfeld „Jahr letztes Führungszeugnis“,
-  - über den Mailversand an Mitglieder der FZ-Gruppen (inkl. Anhang der Bescheinigung).
-  Jede weitere schreibende Funktion muss vorher mit dem Inhaber besprochen werden.
+- Geändert wird **nur**:
+  - die Mitgliedschaft in den konfigurierten FZ-Gruppen: **aufnehmen nur in Stufe 3–5**,
+    **entfernen nur aus Stufe 2–4** (beim Weiterschieben: erst aufnehmen, dann aus den
+    niedrigeren Stufen entfernen). Stufe 1 wird nie geändert; aus Stufe 5 wird nur im
+    Jahreslauf entfernt (eigene, noch zu besprechende Funktion),
+  - das Personenfeld „Jahr letztes Führungszeugnis“,
+  - der Mailversand an Mitglieder der FZ-Gruppen (inkl. Anhang der Bescheinigung).
+  Diese Grenzen sind zusätzlich im Code abgesichert (`schreibGruppe`, `entfernGruppe` in
+  `web/ct-daten.js`). Jede weitere ändernde Funktion muss vorher mit dem Inhaber besprochen
+  werden.
+- Vor jeder Änderung fragt die Extension mit den Namen der betroffenen Personen nach.
+- Schreibende Anfragen schicken das CSRF-Token von CT (`/csrftoken`) mit.
 - Hochgeladene Bescheinigungen (PDF) werden nach dem Versand in CT wieder gelöscht.
 - Inhalte von Führungszeugnissen werden nie gespeichert. Festgehalten wird nur das Jahr
   und durch die Gruppe „FZ eingesehen“ die Einsichtnahme (§ 72a SGB VIII).
@@ -76,12 +83,22 @@ Führungszeugnisse (FZ) für Mitarbeitende im Bereich Kinder, Jugend und Familie
 - Projekt-Link: https://github.com/tihohub/ctfuehrungszeugnis
 
 ## Aufbau des Repos
-- `docs/` – Konzept und weitere Dokumentation
-- `web/` – Oberfläche (`index.html`, `style.css`, `app.js`) und CT-Zugriff
-  (`ct-daten.js`, einzige Stelle für Anfragen an CT)
-- `tools/` – Build-Skripte, u. a. das ZIP der Extension
-- `tests/` – Schein-CT mit Testdaten und Browser-Tests
-- `.github/workflows/` – Tests bei jedem Pull Request, Release-Bau
+- `docs/konzept.md` – fachliches Konzept (Gruppen, Regeln, Routinen, Rechte, Tests)
+- `web/` – Quelltext der Extension:
+  - `einstellungen.js` – Gruppen-IDs der Stufen, FZ-Feld, Fristen (TEST- oder echte Gruppen)
+  - `ct-daten.js` – einzige Stelle für Anfragen an CT, dazu die Datenaufbereitung
+  - `app.js`, `index.html`, `style.css` – Oberfläche
+- `tools/build_extension.py` – baut aus `web/` das ZIP für CT (Aufruf:
+  `python3 tools/build_extension.py v0.2`, Ergebnis in `dist/`)
+- `tests/` – automatische Tests, ausführen mit `npm install` und `npm test`:
+  - `fake_ct.py` – Schein-CT mit Testdaten; ahmt die Einbettung der Extension, Lesen und
+    Ändern (mit CSRF-Prüfung) nach, bewusst aber nicht die täglichen Gruppenregeln
+  - `ct-daten.test.mjs` – Datenaufbereitung und Schutzfunktionen ohne Browser
+  - `extension.test.mjs` – Browser-Tests der gebauten Extension (Playwright)
+- `.github/workflows/tests.yml` – Tests bei jedem Pull Request
+- `.github/workflows/release.yml` – Release: per „Run workflow“ mit Version (z. B. `v0.2`)
+  oder Tag `v*`; nur von `main`; baut das ZIP und hängt es mit `.github/release-notes.md`
+  an das Release
 
 ## Technische Hinweise zur CT-Extension
 Übernommen aus dem Projekt https://github.com/tihohub/ctgruppenhierarchie (beobachtet,
