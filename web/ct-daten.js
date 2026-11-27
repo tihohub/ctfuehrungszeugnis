@@ -3,7 +3,7 @@
 // Einzige Stelle mit Anfragen an CT. Die Extension läuft innerhalb von CT (Adresse /ccm/…)
 // und nutzt die Anmeldung des Nutzers in CT. Ein Login-Token ist nicht nötig.
 // Geändert werden nur: Aufnahme in die Stufen 3–5, Entfernen aus den Stufen 2–4 beim
-// Weiterschieben und das FZ-Personenfeld (siehe AGENTS.md).
+// Weiterschieben, das FZ-Personenfeld und der Mailversand mit Bescheinigung (siehe AGENTS.md).
 
 // ---- Anfragen an CT ----
 
@@ -109,6 +109,101 @@ async function ctSchreiben(method, path, body) {
   return r.status === 204 ? null : r.json().catch(() => null);
 }
 
+// Bescheinigung als Mail-Anhang hochladen, wie es die CT-Oberfläche beim Schreiben einer Mail
+// tut: POST /api/files/attachments/<Zahl>. Die Zahl ist frei wählbar (in CT geprüft). CT
+// antwortet mit einem Dateinamen, aber ohne Datei-ID; der Anhang lässt sich daher später
+// nicht löschen (vom Inhaber so akzeptiert, siehe AGENTS.md).
+async function anhangHochladen(datei) {
+  const headers = { Accept: "application/json" };
+  const token = await csrfToken();
+  if (token) headers["CSRF-Token"] = token;
+  const form = new FormData();
+  form.append("files[]", datei, datei.name);
+  const zahl = Math.floor(100000 + Math.random() * 900000);
+  let r;
+  try {
+    r = await fetch(`/api/files/attachments/${zahl}`, {
+      method: "POST",
+      headers,
+      credentials: "same-origin",
+      cache: "no-store",
+      body: form,
+    });
+  } catch (e) {
+    throw new Error("Verbindungsfehler: CT nicht erreichbar");
+  }
+  if (!r.ok) {
+    let text = "";
+    try {
+      const d = await r.json();
+      text = d.translatedMessage || d.message || "";
+    } catch {}
+    if (r.status === 403) throw new Error("keine Berechtigung" + (text ? ` (${text})` : ""));
+    throw new Error(`Hochladen fehlgeschlagen (HTTP ${r.status}${text ? ": " + text : ""})`);
+  }
+  const d = await r.json();
+  const f = Array.isArray(d.data) ? d.data[0] : d.data;
+  if (!f || !f.filename) throw new Error("CT hat keinen Dateinamen für den Anhang zurückgegeben");
+  return f.filename;
+}
+
+// ---- Bescheinigung senden (Stufe 3 → 4) ----
+
+// Mail mit Anhang an eine Person. Nutzt dieselbe (ältere, nicht dokumentierte) Schnittstelle
+// wie die CT-Oberfläche: POST /?q=churchhome/ajax mit func „sendEMailToPersonIds“. CT
+// antwortet sofort mit {status: "success"} oder {status: "error", message}.
+async function mailMitAnhang(einstellungen, stufe, personId, anhangDateiname) {
+  const gid = schreibGruppe(einstellungen, stufe);
+  const headers = { Accept: "application/json", "Content-Type": "application/json" };
+  const token = await csrfToken();
+  if (token) headers["CSRF-Token"] = token;
+  let r;
+  try {
+    r = await fetch("/?q=churchhome/ajax", {
+      method: "POST",
+      headers,
+      credentials: "same-origin",
+      cache: "no-store",
+      body: JSON.stringify({
+        func: "sendEMailToPersonIds",
+        ids: String(personId),
+        betreff: einstellungen.mail.betreff,
+        inhalt: einstellungen.mail.text,
+        attachments: anhangDateiname,
+        domain_id: null,
+        group_id: gid,
+        template_id: null,
+      }),
+    });
+  } catch (e) {
+    throw new Error("Verbindungsfehler: CT nicht erreichbar");
+  }
+  let d = null;
+  try {
+    d = await r.json();
+  } catch {}
+  if (!r.ok || !d || d.status !== "success") {
+    const text = (d && (d.message || d.translatedMessage)) || `HTTP ${r.status}`;
+    throw new Error(`Mail nicht gesendet (${text})`);
+  }
+}
+
+// Ablauf „Bescheinigung senden“: PDF als Mail-Anhang hochladen → Mail an die Person →
+// erst wenn CT den Versand bestätigt, nach Stufe 4 weiterschieben.
+async function bescheinigungSenden(einstellungen, zeile, datei) {
+  if (zeile.stufe !== 3) throw new Error("Person ist nicht in Stufe 3");
+  if (!datei || !/\.pdf$/i.test(datei.name || "")) throw new Error("Bitte eine PDF-Datei auswählen");
+  const anhang = await anhangHochladen(datei);
+  await mailMitAnhang(einstellungen, 3, zeile.personId, anhang);
+  return weiterschieben(einstellungen, zeile, 4);
+}
+
+// Vorschau des Mailtextes mit Vornamen (nur zur Anzeige in der Extension)
+function mailVorschau(einstellungen, vorname) {
+  const sicher = String(vorname || "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  return einstellungen.mail.text.replaceAll("{{{person.firstName}}}", sicher);
+}
+
 // Schutz: Nur in die Gruppen der Stufen 3–5 darf geschrieben werden
 function schreibGruppe(einstellungen, stufe) {
   if (![3, 4, 5].includes(stufe)) throw new Error(`In Stufe ${stufe} wird nicht geschrieben`);
@@ -198,6 +293,7 @@ function aufbereiten(einstellungen, mitglieder, personen, heute) {
         nachname: p.lastName ?? da.lastName ?? "",
         url: m.person?.frontendUrl || null,
         inStufe1: false,
+        mitgliedschaft: {},
         stufen: [],
         fzJahr: fzJahrLesen(p[einstellungen.fzFeld]),
       });
@@ -211,6 +307,7 @@ function aufbereiten(einstellungen, mitglieder, personen, heute) {
       const z = zeile(m);
       if (s.nr === 1) z.inStufe1 = true;
       else z.stufen.push({ nr: s.nr, seit: m.memberStartDate || null });
+      z.mitgliedschaft[s.nr] = m.id;
     }
   }
 
@@ -227,6 +324,8 @@ function aufbereiten(einstellungen, mitglieder, personen, heute) {
       return {
         personId: z.personId,
         name: `${z.nachname}, ${z.vorname}`.replace(/^, |, $/g, ""),
+        vorname: z.vorname,
+        mitgliedschaft: z.mitgliedschaft,
         url: z.url,
         stufe: aktuell ? aktuell.nr : null,
         stufenListe: z.stufen.map((s) => s.nr),
@@ -280,5 +379,6 @@ function aktionMoeglich(aktion, r) {
   if (!r.inStufe1) return false;
   if (aktion === "gemeldet") return r.stufe === 2 || r.stufe === null;
   if (aktion === "eingesehen") return true;
+  if (aktion === "bescheinigung") return r.stufe === 3;
   return false;
 }

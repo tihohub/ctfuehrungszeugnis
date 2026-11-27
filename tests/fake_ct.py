@@ -14,6 +14,12 @@ CSRF-Token aus /csrftoken. Aufnehmen nur in die Stufen 3–5, entfernen nur aus 
 Tests, dass die Extension die alte Stufe selbst entfernt. Bei Greta (7) lehnt der Schein-CT
 das Setzen des Personenfelds ab, bei David (4) das Entfernen aus einer Gruppe.
 
+Bescheinigung senden wie in CT (per Mitschnitt der CT-Oberfläche belegt): Anhang hochladen
+(POST /api/files/attachments/<Zahl>, Antwort mit Dateiname, ohne ID) und Mail senden
+(POST /?q=churchhome/ajax, func „sendEMailToPersonIds“, Antwort {status: "success"}).
+/_test/mails zeigt die gesendeten Mails, /_test/mailfehler lässt den nächsten Versand
+scheitern (wie CT mit {status: "error"}).
+
 Die Daten hängen vom heutigen Datum ab, damit „seit“, „wartet lange“ und „läuft dieses
 Jahr ab“ in jedem Jahr gleich ausfallen:
 
@@ -73,6 +79,9 @@ MITGLIEDER = {
     5: [(1, tage_her(300)), (2, tage_her(1500)), (8, tage_her(2000)), (9, tage_her(900))],
 }
 REQUESTS = []
+ANHAENGE = {}  # Dateiname → Originalname
+MAILS = []
+STATUS = {"mailfehler": False, "naechste_id": 500}
 ANFANG = copy.deepcopy((PERSONEN, MITGLIEDER))
 
 
@@ -81,6 +90,9 @@ def zuruecksetzen():
     PERSONEN.clear(); PERSONEN.update(p)
     MITGLIEDER.clear(); MITGLIEDER.update(m)
     REQUESTS.clear()
+    ANHAENGE.clear()
+    MAILS.clear()
+    STATUS.update({"mailfehler": False, "naechste_id": 500})
 
 
 def mitglied(pid, seit, gid):
@@ -131,12 +143,17 @@ class Handler(BaseHTTPRequestHandler):
         if self.command in ("POST", "PUT", "PATCH"):
             n = int(self.headers.get("Content-Length") or 0)
             raw = self.rfile.read(n) if n else b""
-            try:
-                body = json.loads(raw or b"null")
-            except ValueError:
-                body = None
+            if "multipart/form-data" in (self.headers.get("Content-Type") or ""):
+                m = re.search(rb'name="files\[\]"; filename="([^"]*)"', raw)
+                body = {"datei": m.group(1).decode() if m else None, "groesse": len(raw)}
+            else:
+                try:
+                    body = json.loads(raw or b"null")
+                except ValueError:
+                    body = None
         if not u.path.startswith("/_test"):
-            REQUESTS.append({"method": self.command, "path": u.path, "body": body,
+            pfad = u.path + ("?" + u.query if u.path == "/" and u.query else "")
+            REQUESTS.append({"method": self.command, "path": pfad, "body": body,
                              "csrf": self.headers.get("CSRF-Token")})
         return u.path, parse_qs(u.query), body
 
@@ -146,6 +163,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, REQUESTS)
         if path == "/_test/reset":
             zuruecksetzen()
+            return self._send(200, {"ok": True})
+        if path == "/_test/mails":
+            return self._send(200, MAILS)
+        if path == "/_test/mailfehler":
+            STATUS["mailfehler"] = True
             return self._send(200, {"ok": True})
         if EXT_DIR and path.startswith(f"/ccm/{KUERZEL}/assets/"):
             return self._file(path[len(f"/ccm/{KUERZEL}/") :])
@@ -179,7 +201,9 @@ class Handler(BaseHTTPRequestHandler):
         body = re.sub(r"<style.*?</style>", "", body, flags=re.S)
         page = (
             '<!doctype html><html lang="de"><head><meta charset="utf-8"><base href="/">'
-            "<title>CT</title></head><body>"
+            "<title>CT</title>"
+            # wie in CT beobachtet: das Dateifeld des Browsers ist nicht bedienbar
+            "<style>input[type=file]{opacity:0;pointer-events:none}</style></head><body>"
             '<nav id="ct-nav"><h1 class="ct-title">Gemeinde</h1>'
             '<button class="ct-btn">Personen</button><table class="ct-table"><tr><td>x</td></tr></table></nav>'
             '<div id="app">' + body + "</div></body></html>"
@@ -260,8 +284,38 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
-        self._record()
+        path, qs, body = self._record()
+        if path == "/" and qs.get("q") == ["churchhome/ajax"]:
+            return self._ajax(body or {})
+        if not self._schreib_pruefung():
+            return
+        m = re.fullmatch(r"/api/files/attachments/(\d+)", path)
+        if m:
+            if not body or not body.get("datei"):
+                return self._send(400, {"message": "Upload fehlerhaft"})
+            STATUS["naechste_id"] += 1
+            name = f"abc{STATUS['naechste_id']}-1795792218-{body['datei']}"
+            ANHAENGE[name] = body["datei"]
+            return self._send(200, {"data": [{"id": None, "domainType": "attachments",
+                                              "domainId": m.group(1), "name": body["datei"],
+                                              "filename": name}]})
         self._send(405, {"message": "nicht erlaubt"})
+
+    def _ajax(self, body):
+        """Ältere CT-Schnittstelle: antwortet immer mit HTTP 200 und status success/error."""
+        if SESSION_COOKIE not in (self.headers.get("Cookie") or ""):
+            return self._send(200, {"status": "error", "message": "Session expired!"})
+        if self.headers.get("CSRF-Token") != CSRF:
+            return self._send(200, {"status": "error", "message": "CSRF-Token fehlt"})
+        if body.get("func") != "sendEMailToPersonIds":
+            return self._send(200, {"status": "error", "message": "unbekannte Funktion"})
+        if STATUS["mailfehler"]:
+            STATUS["mailfehler"] = False
+            return self._send(200, {"status": "error", "message": "Mailversand gestört"})
+        if body.get("attachments") and body["attachments"] not in ANHAENGE:
+            return self._send(200, {"status": "error", "message": "Anhang unbekannt"})
+        MAILS.append(body)
+        return self._send(200, {"status": "success", "data": None})
 
     def log_message(self, *a):
         pass

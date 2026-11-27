@@ -4,6 +4,8 @@ const VERSION = "__CT_VERSION__";
 
 const $ = (id) => document.getElementById(id);
 let ZEILEN = [];
+let B_ZEILE = null; // Person, an die gerade eine Bescheinigung gesendet wird
+let B_DATEI = null; // ausgewählte Bescheinigung (PDF)
 const AUSWAHL = new Set(); // ausgewählte Personen (IDs)
 
 function heuteText() {
@@ -72,6 +74,9 @@ function zeigeAuswahl() {
   $("auswahl").textContent = `${gewaehlt.length} ausgewählt`;
   $("btnGemeldet").disabled = !gewaehlt.some((r) => aktionMoeglich("gemeldet", r));
   $("btnEingesehen").disabled = !gewaehlt.some((r) => aktionMoeglich("eingesehen", r));
+  $("btnBescheinigung").disabled = !(
+    gewaehlt.length === 1 && aktionMoeglich("bescheinigung", gewaehlt[0])
+  );
   const sichtbar = filtern(ZEILEN, filterWerte());
   const alle = $("alleAuswaehlen");
   alle.checked = sichtbar.length > 0 && sichtbar.every((r) => AUSWAHL.has(r.personId));
@@ -207,6 +212,60 @@ function eingesehen() {
   );
 }
 
+function bescheinigungOeffnen() {
+  const r = ausgewaehlteZeilen()[0];
+  if (!r || !aktionMoeglich("bescheinigung", r)) return;
+  B_ZEILE = r;
+  $("bEmpfaenger").textContent = r.name;
+  $("bBetreff").textContent = EINSTELLUNGEN.mail.betreff;
+  $("bVorschau").innerHTML = mailVorschau(EINSTELLUNGEN, r.vorname);
+  dateiSetzen(null);
+  $("bescheinigung").classList.remove("hidden");
+}
+
+// Ausgewählte Datei merken und anzeigen (über den Knopf oder per Drag & Drop)
+function dateiSetzen(datei) {
+  if (datei && !/\.pdf$/i.test(datei.name || "") && datei.type !== "application/pdf") {
+    meldung(`„${datei.name}“ ist kein PDF. Bitte die Bescheinigung als PDF auswählen.`, true);
+    return;
+  }
+  B_DATEI = datei || null;
+  $("bDateiname").textContent = B_DATEI ? B_DATEI.name : "noch keine Datei ausgewählt";
+  if (!B_DATEI) $("bDatei").value = "";
+}
+
+function bescheinigungSchliessen() {
+  B_ZEILE = null;
+  $("bescheinigung").classList.add("hidden");
+}
+
+async function bescheinigungAbschicken() {
+  const r = B_ZEILE;
+  const datei = B_DATEI;
+  if (!r) return;
+  if (!datei) {
+    meldung("Bitte zuerst die Bescheinigung (PDF) auswählen.", true);
+    return;
+  }
+  if (!confirm(`Mail mit der Bescheinigung „${datei.name}“ an ${r.name} senden?`)) return;
+  $("bSenden").disabled = true;
+  meldung("Wird gesendet …");
+  try {
+    const offen = (await bescheinigungSenden(EINSTELLUNGEN, r, datei)) || [];
+    AUSWAHL.delete(r.personId);
+    bescheinigungSchliessen();
+    await laden();
+    let text = `Bescheinigung an ${r.name} gesendet.`;
+    if (offen.length)
+      text += ` Hinweis: aus Stufe ${offen.join(", ")} nicht entfernt (wird beim täglichen Lauf bereinigt)`;
+    meldung(text);
+  } catch (e) {
+    meldung(`Nicht gesendet: ${e.message}`, true);
+  } finally {
+    $("bSenden").disabled = false;
+  }
+}
+
 function start() {
   $("version").textContent = VERSION.startsWith("__") ? "Entwicklungsversion" : VERSION;
   $("testHinweis").classList.toggle("hidden", !EINSTELLUNGEN.test);
@@ -232,6 +291,23 @@ function start() {
   });
   $("btnGemeldet").addEventListener("click", gemeldet);
   $("btnEingesehen").addEventListener("click", eingesehen);
+  $("btnBescheinigung").addEventListener("click", bescheinigungOeffnen);
+  $("bAbbrechen").addEventListener("click", bescheinigungSchliessen);
+  $("bSenden").addEventListener("click", bescheinigungAbschicken);
+  $("bWaehlen").addEventListener("click", () => $("bDatei").click());
+  $("bDatei").addEventListener("change", () => dateiSetzen($("bDatei").files[0] || null));
+  const ablage = $("bAblage");
+  ablage.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    ablage.classList.add("ziehen");
+  });
+  ablage.addEventListener("dragleave", () => ablage.classList.remove("ziehen"));
+  ablage.addEventListener("drop", (e) => {
+    e.preventDefault();
+    ablage.classList.remove("ziehen");
+    const f = e.dataTransfer && e.dataTransfer.files[0];
+    if (f) dateiSetzen(f);
+  });
   laden();
 }
 

@@ -56,13 +56,17 @@ Führungszeugnisse (FZ) für Mitarbeitende im Bereich Kinder, Jugend und Familie
     niedrigeren Stufen entfernen). Stufe 1 wird nie geändert; aus Stufe 5 wird nur im
     Jahreslauf entfernt (eigene, noch zu besprechende Funktion),
   - das Personenfeld „Jahr letztes Führungszeugnis“,
-  - der Mailversand an Mitglieder der FZ-Gruppen (inkl. Anhang der Bescheinigung).
+  - der Mailversand an Mitglieder der FZ-Gruppen, inkl. Hochladen der Bescheinigung als
+    Mail-Anhang (wie beim Schreiben einer Mail in der CT-Oberfläche).
   Diese Grenzen sind zusätzlich im Code abgesichert (`schreibGruppe`, `entfernGruppe` in
   `web/ct-daten.js`). Jede weitere ändernde Funktion muss vorher mit dem Inhaber besprochen
   werden.
 - Vor jeder Änderung fragt die Extension mit den Namen der betroffenen Personen nach.
 - Schreibende Anfragen schicken das CSRF-Token von CT (`/csrftoken`) mit.
-- Hochgeladene Bescheinigungen (PDF) werden nach dem Versand in CT wieder gelöscht.
+- Die Bescheinigung (PDF) wird wie bei einer normalen Mail aus CT als Mail-Anhang in CT
+  gespeichert. CT liefert dafür keine Datei-ID; die Extension kann den Anhang deshalb nicht
+  löschen. Das ist mit dem Inhaber so abgestimmt (27.11.2026).
+- Eine Person kommt erst nach Stufe 4, wenn CT den Mailversand mit „success“ bestätigt hat.
 - Inhalte von Führungszeugnissen werden nie gespeichert. Festgehalten wird nur das Jahr
   und durch die Gruppe „FZ eingesehen“ die Einsichtnahme (§ 72a SGB VIII).
 - Die Gruppen-IDs stehen in einer Einstellung, nicht fest im Code (TEST- und echte
@@ -119,3 +123,14 @@ nicht offiziell dokumentiert; Erweiterungen sind bei CT eine Beta-Funktion):
   Zwischenspeicher des Browsers kommt.
 - Funktioniert die Extension nach einem CT-Update nicht mehr, zuerst prüfen, ob CT die
   Einbettung geändert hat.
+- **Mailversand mit Anhang** nutzt dieselbe ältere, nicht in der API-Beschreibung
+  dokumentierte Schnittstelle wie die CT-Oberfläche (per Mitschnitt belegt, 27.11.2026):
+  1. Anhang: `POST /api/files/attachments/<frei wählbare Zahl>` (Feld `files[]`), Antwort mit
+     `filename`, ohne Datei-ID.
+  2. Mail: `POST /?q=churchhome/ajax` mit `func: "sendEMailToPersonIds"`, `ids`, `betreff`,
+     `inhalt`, `attachments` (der `filename`), `group_id`; Antwort `{status: "success"}`.
+     Platzhalter `{{person.firstName}}` und `{{{person.firstName}}}` werden ersetzt.
+  Nach einem CT-Update zuerst diesen Weg prüfen.
+- **Nicht verwenden:** Der Sammelauftrag `send-member-email` (`/bulkjobs/…/enqueue`) mit
+  Betreff und Text verschickt **keine** Mail: CT verlangt dafür eine gespeicherte `emailId`
+  (belegt im CT-Systemprotokoll, 27.11.2026).

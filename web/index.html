@@ -43,6 +43,27 @@
             <input type="number" id="fzJahr" min="1990" max="2100" step="1" />
           </label>
           <button id="btnEingesehen" type="button" disabled>FZ eingesehen</button>
+          <span class="trenner"></span>
+          <button id="btnBescheinigung" type="button" disabled>Bescheinigung senden …</button>
+        </div>
+
+        <div id="bescheinigung" class="bescheinigung hidden">
+          <h2>Bescheinigung senden an <span id="bEmpfaenger"></span></h2>
+          <div id="bAblage" class="ablage">
+            <span>Bescheinigung vom EC West (PDF):</span>
+            <input type="file" id="bDatei" class="versteckt" accept="application/pdf,.pdf" tabindex="-1" />
+            <button id="bWaehlen" type="button">PDF auswählen …</button>
+            <span id="bDateiname" class="dateiname">noch keine Datei ausgewählt</span>
+            <span class="klein">oder die Datei hierher ziehen</span>
+          </div>
+          <p><b>Betreff:</b> <span id="bBetreff"></span></p>
+          <div id="bVorschau" class="vorschau"></div>
+          <p class="klein">
+            Die Mail geht über CT an die Person, die Bescheinigung als Anhang. Erst wenn CT den
+            Versand bestätigt, steht die Person in Stufe 4.
+          </p>
+          <button id="bSenden" type="button">Senden</button>
+          <button id="bAbbrechen" type="button" class="zweitrangig">Abbrechen</button>
         </div>
         <p id="meldung" class="meldung hidden"></p>
 
