@@ -1,20 +1,21 @@
 # Erstellt ein GitHub Release mit dem ZIP der CT-Extension.
-# Start entweder per Knopf (Actions → Release → „Run workflow“, Versionsnummer eingeben)
-# oder durch Setzen eines Tags (z. B. v0.2).
+# Start auf zwei Wegen:
+# - automatisch, wenn sich die Datei VERSION auf main ändert (z. B. von v0.2 auf v0.3);
+#   so läuft ein Release wie jede andere Änderung über einen Pull Request,
+# - per Knopf (Actions → Release → „Run workflow“, Versionsnummer eingeben).
 # Sicherung: Nur Versionen im Schema vX.Y aus dem Stand von main werden veröffentlicht.
+# Gibt es die Version schon, wird beim automatischen Start nichts veröffentlicht.
 name: Release
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Versionsnummer, z. B. v0.2"
+        description: "Versionsnummer, z. B. v0.3"
         required: true
   push:
-    tags: ["v*"]
-
-env:
-  VERSION: ${{ inputs.version || github.ref_name }}
+    branches: [main]
+    paths: ["VERSION"]
 
 permissions:
   contents: write
@@ -22,31 +23,47 @@ permissions:
 jobs:
   pruefen:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      neu: ${{ steps.v.outputs.neu }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - name: Version und Stand prüfen
+        id: v
+        env:
+          EINGABE: ${{ inputs.version }}
         run: |
+          VERSION="${EINGABE:-$(tr -d '[:space:]' < VERSION)}"
           if ! [[ "${VERSION}" =~ ^v[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::Ungültige Version '${VERSION}' (erwartet z. B. v0.2)"; exit 1
+            echo "::error::Ungültige Version '${VERSION}' (erwartet z. B. v0.3)"; exit 1
           fi
           git fetch origin main
           if ! git merge-base --is-ancestor "${GITHUB_SHA}" origin/main; then
             echo "::error::Veröffentlicht wird nur ein Stand von main"; exit 1
           fi
-          if git ls-remote --exit-code --tags origin "refs/tags/${VERSION}" >/dev/null \
-             && [ "${GITHUB_REF}" != "refs/tags/${VERSION}" ]; then
-            echo "::error::Die Version ${VERSION} gibt es schon"; exit 1
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/${VERSION}" >/dev/null; then
+            if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+              echo "::error::Die Version ${VERSION} gibt es schon"; exit 1
+            fi
+            echo "::notice::Die Version ${VERSION} gibt es schon, es wird nichts veröffentlicht"
+            echo "neu=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "neu=true" >> "$GITHUB_OUTPUT"
           fi
 
   tests:
     needs: pruefen
+    if: needs.pruefen.outputs.neu == 'true'
     uses: ./.github/workflows/tests.yml
 
   release:
-    needs: tests
+    needs: [pruefen, tests]
     runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.pruefen.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
