@@ -1,0 +1,65 @@
+# Erstellt ein GitHub Release mit dem ZIP der CT-Extension.
+# Start entweder per Knopf (Actions → Release → „Run workflow“, Versionsnummer eingeben)
+# oder durch Setzen eines Tags (z. B. v0.2).
+# Sicherung: Nur Versionen im Schema vX.Y aus dem Stand von main werden veröffentlicht.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versionsnummer, z. B. v0.2"
+        required: true
+  push:
+    tags: ["v*"]
+
+env:
+  VERSION: ${{ inputs.version || github.ref_name }}
+
+permissions:
+  contents: write
+
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Version und Stand prüfen
+        run: |
+          if ! [[ "${VERSION}" =~ ^v[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Ungültige Version '${VERSION}' (erwartet z. B. v0.2)"; exit 1
+          fi
+          git fetch origin main
+          if ! git merge-base --is-ancestor "${GITHUB_SHA}" origin/main; then
+            echo "::error::Veröffentlicht wird nur ein Stand von main"; exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/${VERSION}" >/dev/null \
+             && [ "${GITHUB_REF}" != "refs/tags/${VERSION}" ]; then
+            echo "::error::Die Version ${VERSION} gibt es schon"; exit 1
+          fi
+
+  tests:
+    needs: pruefen
+    uses: ./.github/workflows/tests.yml
+
+  release:
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: CT-Extension bauen
+        run: python3 tools/build_extension.py "${VERSION}"
+      - name: Release anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${VERSION}" dist/*.zip \
+            --target "${GITHUB_SHA}" \
+            --title "CT Führungszeugnis ${VERSION#v}" \
+            --notes-file .github/release-notes.md \
+            --generate-notes
