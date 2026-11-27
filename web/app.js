@@ -4,7 +4,6 @@ const VERSION = "__CT_VERSION__";
 
 const $ = (id) => document.getElementById(id);
 let ZEILEN = [];
-let AUFGERAEUMT = false; // alte Bescheinigungen einmal pro Aufruf löschen
 let B_ZEILE = null; // Person, an die gerade eine Bescheinigung gesendet wird
 let B_DATEI = null; // ausgewählte Bescheinigung (PDF)
 const AUSWAHL = new Set(); // ausgewählte Personen (IDs)
@@ -152,13 +151,6 @@ async function laden() {
     zeigeTabelle();
     $("status").classList.add("hidden");
     $("inhalt").classList.remove("hidden");
-    if (!AUFGERAEUMT) {
-      AUFGERAEUMT = true;
-      // Im Hintergrund: versendete Bescheinigungen der letzten Wochen aus CT löschen
-      const ids = ZEILEN.filter((r) => [4, 5].includes(r.stufe) && r.tage !== null && r.tage <= 30)
-        .map((r) => r.personId);
-      anhaengeAufraeumen(EINSTELLUNGEN, ids).catch(() => {});
-    }
   } catch (e) {
     fehler("Die Daten konnten nicht geladen werden. " + e.message);
   }
@@ -263,7 +255,7 @@ async function bescheinigungAbschicken() {
     AUSWAHL.delete(r.personId);
     bescheinigungSchliessen();
     await laden();
-    let text = `Bescheinigung an ${r.name} gesendet. CT verschickt die Mail in den nächsten Minuten.`;
+    let text = `Bescheinigung an ${r.name} gesendet.`;
     if (offen.length)
       text += ` Hinweis: aus Stufe ${offen.join(", ")} nicht entfernt (wird beim täglichen Lauf bereinigt)`;
     meldung(text);

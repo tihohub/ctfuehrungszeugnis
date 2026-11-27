@@ -44,11 +44,4 @@ const EINSTELLUNGEN = {
 <p>Danke und viele Grüße<br />[Annette, Gemeindebüro]</p>`,
   },
 
-  // Die Bescheinigung wird vorübergehend als Dokument bei der Person abgelegt (Dateibereich
-  // „person“), als Anhang verschickt und danach wieder gelöscht. Am Dateinamen erkennt die
-  // Extension ihre eigenen Dateien; andere Dokumente der Person werden nie angefasst.
-  anhangName: "FZ-Bescheinigung-EC-West.pdf",
-  // Frühestens nach so vielen Minuten wird ein versendeter Anhang gelöscht (der Versand
-  // läuft in CT im Hintergrund und braucht die Datei noch).
-  anhangLoeschenNachMinuten: 60,
 };

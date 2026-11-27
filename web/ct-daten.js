@@ -3,8 +3,7 @@
 // Einzige Stelle mit Anfragen an CT. Die Extension läuft innerhalb von CT (Adresse /ccm/…)
 // und nutzt die Anmeldung des Nutzers in CT. Ein Login-Token ist nicht nötig.
 // Geändert werden nur: Aufnahme in die Stufen 3–5, Entfernen aus den Stufen 2–4 beim
-// Weiterschieben, das FZ-Personenfeld, der Mailversand mit Bescheinigung und das
-// vorübergehende Ablegen der Bescheinigung bei der Person (siehe AGENTS.md).
+// Weiterschieben, das FZ-Personenfeld und der Mailversand mit Bescheinigung (siehe AGENTS.md).
 
 // ---- Anfragen an CT ----
 
@@ -110,16 +109,20 @@ async function ctSchreiben(method, path, body) {
   return r.status === 204 ? null : r.json().catch(() => null);
 }
 
-// Datei hochladen (multipart). CT erwartet das Feld „files[]“.
-async function ctHochladen(path, datei, dateiname) {
+// Bescheinigung als Mail-Anhang hochladen, wie es die CT-Oberfläche beim Schreiben einer Mail
+// tut: POST /api/files/attachments/<Zahl>. Die Zahl ist frei wählbar (in CT geprüft). CT
+// antwortet mit einem Dateinamen, aber ohne Datei-ID; der Anhang lässt sich daher später
+// nicht löschen (vom Inhaber so akzeptiert, siehe AGENTS.md).
+async function anhangHochladen(datei) {
   const headers = { Accept: "application/json" };
   const token = await csrfToken();
   if (token) headers["CSRF-Token"] = token;
   const form = new FormData();
-  form.append("files[]", datei, dateiname);
+  form.append("files[]", datei, datei.name);
+  const zahl = Math.floor(100000 + Math.random() * 900000);
   let r;
   try {
-    r = await fetch("/api" + path, {
+    r = await fetch(`/api/files/attachments/${zahl}`, {
       method: "POST",
       headers,
       credentials: "same-origin",
@@ -136,77 +139,63 @@ async function ctHochladen(path, datei, dateiname) {
       text = d.translatedMessage || d.message || "";
     } catch {}
     if (r.status === 403) throw new Error("keine Berechtigung" + (text ? ` (${text})` : ""));
-    throw new Error(`HTTP ${r.status}${text ? ": " + text : ""}`);
+    throw new Error(`Hochladen fehlgeschlagen (HTTP ${r.status}${text ? ": " + text : ""})`);
   }
   const d = await r.json();
   const f = Array.isArray(d.data) ? d.data[0] : d.data;
-  if (!f || !f.id) throw new Error("CT hat keine Datei-ID zurückgegeben");
-  return f;
+  if (!f || !f.filename) throw new Error("CT hat keinen Dateinamen für den Anhang zurückgegeben");
+  return f.filename;
 }
 
 // ---- Bescheinigung senden (Stufe 3 → 4) ----
 
-// Mail mit Anhang an eine Person über ihre Mitgliedschaft in der Gruppe einer Stufe.
-// CT verschickt die Mail im Hintergrund (Sammelauftrag).
-async function mailMitAnhang(einstellungen, stufe, mitgliedschaftId, dateiId) {
+// Mail mit Anhang an eine Person. Nutzt dieselbe (ältere, nicht dokumentierte) Schnittstelle
+// wie die CT-Oberfläche: POST /?q=churchhome/ajax mit func „sendEMailToPersonIds“. CT
+// antwortet sofort mit {status: "success"} oder {status: "error", message}.
+async function mailMitAnhang(einstellungen, stufe, personId, anhangDateiname) {
   const gid = schreibGruppe(einstellungen, stufe);
-  return ctSchreiben("POST", "/bulkjobs/group_membership/send-member-email/enqueue", {
-    domainObjectIdentifiers: [mitgliedschaftId],
-    actionContext: { groupId: gid },
-    jobData: {
-      subject: einstellungen.mail.betreff,
-      body: einstellungen.mail.text,
-      attachmentIds: [dateiId],
-      addSignOutUrl: false,
-    },
-  });
-}
-
-// Ablauf „Bescheinigung senden“: PDF bei der Person ablegen → Mail mit Anhang über die
-// Mitgliedschaft in Stufe 3 → Person nach Stufe 4 weiterschieben. Das PDF wird später von
-// anhaengeAufraeumen() gelöscht, wenn der Versand sicher erledigt ist.
-async function bescheinigungSenden(einstellungen, zeile, datei) {
-  if (zeile.stufe !== 3 || !zeile.mitgliedschaft[3]) throw new Error("Person ist nicht in Stufe 3");
-  if (!datei || !/\.pdf$/i.test(datei.name || "")) throw new Error("Bitte eine PDF-Datei auswählen");
-  const f = await ctHochladen(`/files/person/${zeile.personId}`, datei, einstellungen.anhangName);
+  const headers = { Accept: "application/json", "Content-Type": "application/json" };
+  const token = await csrfToken();
+  if (token) headers["CSRF-Token"] = token;
+  let r;
   try {
-    await mailMitAnhang(einstellungen, 3, zeile.mitgliedschaft[3], f.id);
+    r = await fetch("/?q=churchhome/ajax", {
+      method: "POST",
+      headers,
+      credentials: "same-origin",
+      cache: "no-store",
+      body: JSON.stringify({
+        func: "sendEMailToPersonIds",
+        ids: String(personId),
+        betreff: einstellungen.mail.betreff,
+        inhalt: einstellungen.mail.text,
+        attachments: anhangDateiname,
+        domain_id: null,
+        group_id: gid,
+        template_id: null,
+      }),
+    });
   } catch (e) {
-    // Versand nicht angestoßen: Datei gleich wieder löschen
-    await ctSchreiben("DELETE", `/files/${f.id}`).catch(() => {});
-    throw e;
+    throw new Error("Verbindungsfehler: CT nicht erreichbar");
   }
+  let d = null;
+  try {
+    d = await r.json();
+  } catch {}
+  if (!r.ok || !d || d.status !== "success") {
+    const text = (d && (d.message || d.translatedMessage)) || `HTTP ${r.status}`;
+    throw new Error(`Mail nicht gesendet (${text})`);
+  }
+}
+
+// Ablauf „Bescheinigung senden“: PDF als Mail-Anhang hochladen → Mail an die Person →
+// erst wenn CT den Versand bestätigt, nach Stufe 4 weiterschieben.
+async function bescheinigungSenden(einstellungen, zeile, datei) {
+  if (zeile.stufe !== 3) throw new Error("Person ist nicht in Stufe 3");
+  if (!datei || !/\.pdf$/i.test(datei.name || "")) throw new Error("Bitte eine PDF-Datei auswählen");
+  const anhang = await anhangHochladen(datei);
+  await mailMitAnhang(einstellungen, 3, zeile.personId, anhang);
   return weiterschieben(einstellungen, zeile, 4);
-}
-
-// Löscht von der Extension hochgeladene Bescheinigungen (erkennbar am Dateinamen), die älter
-// als die eingestellte Wartezeit sind. Andere Dokumente der Person bleiben unberührt.
-async function anhaengeAufraeumen(einstellungen, personIds, jetzt = new Date()) {
-  let geloescht = 0;
-  for (const pid of personIds) {
-    let dateien = [];
-    try {
-      dateien = (await ctGet(`/files/person/${pid}`)).data || [];
-    } catch {
-      continue;
-    }
-    for (const f of dateien) {
-      if (!eigeneAltDatei(einstellungen, f, jetzt)) continue;
-      try {
-        await ctSchreiben("DELETE", `/files/${f.id}`);
-        geloescht += 1;
-      } catch {}
-    }
-  }
-  return geloescht;
-}
-
-// Ist das eine von der Extension hochgeladene Bescheinigung, die gelöscht werden darf?
-function eigeneAltDatei(einstellungen, f, jetzt) {
-  if (!f || f.name !== einstellungen.anhangName) return false;
-  const zeit = Date.parse(f.modifiedDate || f.createdDate || f.date || "");
-  if (!Number.isFinite(zeit)) return false;
-  return jetzt.getTime() - zeit >= einstellungen.anhangLoeschenNachMinuten * 60000;
 }
 
 // Vorschau des Mailtextes mit Vornamen (nur zur Anzeige in der Extension)

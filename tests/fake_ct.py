@@ -14,10 +14,11 @@ CSRF-Token aus /csrftoken. Aufnehmen nur in die Stufen 3–5, entfernen nur aus 
 Tests, dass die Extension die alte Stufe selbst entfernt. Bei Greta (7) lehnt der Schein-CT
 das Setzen des Personenfelds ab, bei David (4) das Entfernen aus einer Gruppe.
 
-Bescheinigung senden: Dokumente bei Personen (POST/GET /files/person/{id}, DELETE
-/files/{id}) und der Mailauftrag (POST /bulkjobs/group_membership/send-member-email/
-enqueue). /_test/files zeigt alle Dateien, /_test/datei legt eine Datei an (zum Testen des
-Aufräumens), /_test/mailfehler lässt den nächsten Mailauftrag scheitern.
+Bescheinigung senden wie in CT (per Mitschnitt der CT-Oberfläche belegt): Anhang hochladen
+(POST /api/files/attachments/<Zahl>, Antwort mit Dateiname, ohne ID) und Mail senden
+(POST /?q=churchhome/ajax, func „sendEMailToPersonIds“, Antwort {status: "success"}).
+/_test/mails zeigt die gesendeten Mails, /_test/mailfehler lässt den nächsten Versand
+scheitern (wie CT mit {status: "error"}).
 
 Die Daten hängen vom heutigen Datum ab, damit „seit“, „wartet lange“ und „läuft dieses
 Jahr ab“ in jedem Jahr gleich ausfallen:
@@ -33,7 +34,6 @@ Jahr ab“ in jedem Jahr gleich ausfallen:
   9 Ina Alt         Stufe 5, FZ vor 3 Jahren, zweistellig gespeichert (z. B. „23“)
 """
 import copy, json, os, re, sys
-from datetime import datetime, timezone
 from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
@@ -79,7 +79,8 @@ MITGLIEDER = {
     5: [(1, tage_her(300)), (2, tage_her(1500)), (8, tage_her(2000)), (9, tage_her(900))],
 }
 REQUESTS = []
-DATEIEN = {}  # id → {id, name, personId, createdDate}
+ANHAENGE = {}  # Dateiname → Originalname
+MAILS = []
 STATUS = {"mailfehler": False, "naechste_id": 500}
 ANFANG = copy.deepcopy((PERSONEN, MITGLIEDER))
 
@@ -89,17 +90,9 @@ def zuruecksetzen():
     PERSONEN.clear(); PERSONEN.update(p)
     MITGLIEDER.clear(); MITGLIEDER.update(m)
     REQUESTS.clear()
-    DATEIEN.clear()
+    ANHAENGE.clear()
+    MAILS.clear()
     STATUS.update({"mailfehler": False, "naechste_id": 500})
-
-
-def datei_anlegen(pid, name, alter_minuten=0):
-    STATUS["naechste_id"] += 1
-    fid = STATUS["naechste_id"]
-    zeit = datetime.now(timezone.utc) - timedelta(minutes=alter_minuten)
-    DATEIEN[fid] = {"id": fid, "name": name, "personId": pid,
-                    "createdDate": zeit.strftime("%Y-%m-%dT%H:%M:%SZ")}
-    return DATEIEN[fid]
 
 
 def mitglied(pid, seit, gid):
@@ -159,7 +152,8 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     body = None
         if not u.path.startswith("/_test"):
-            REQUESTS.append({"method": self.command, "path": u.path, "body": body,
+            pfad = u.path + ("?" + u.query if u.path == "/" and u.query else "")
+            REQUESTS.append({"method": self.command, "path": pfad, "body": body,
                              "csrf": self.headers.get("CSRF-Token")})
         return u.path, parse_qs(u.query), body
 
@@ -170,11 +164,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/_test/reset":
             zuruecksetzen()
             return self._send(200, {"ok": True})
-        if path == "/_test/files":
-            return self._send(200, list(DATEIEN.values()))
-        if path == "/_test/datei":
-            f = datei_anlegen(int(qs["person"][0]), qs["name"][0], int(qs.get("alter", ["0"])[0]))
-            return self._send(200, f)
+        if path == "/_test/mails":
+            return self._send(200, MAILS)
         if path == "/_test/mailfehler":
             STATUS["mailfehler"] = True
             return self._send(200, {"ok": True})
@@ -198,10 +189,6 @@ class Handler(BaseHTTPRequestHandler):
             if stufe is None:
                 return self._send(404, {"message": "Not found"})
             return self._send(200, seite([mitglied(p, s, gid) for p, s in MITGLIEDER[stufe]], qs))
-        m = re.fullmatch(r"/api/files/person/(\d+)", path)
-        if m:
-            pid = int(m.group(1))
-            return self._send(200, {"data": [f for f in DATEIEN.values() if f["personId"] == pid]})
         if path == "/api/persons":
             ids = [int(i) for i in qs.get("ids[]", [])]
             return self._send(200, seite([person(i) for i in ids if i in PERSONEN], qs))
@@ -285,13 +272,6 @@ class Handler(BaseHTTPRequestHandler):
         path, _, _ = self._record()
         if not self._schreib_pruefung():
             return
-        m = re.fullmatch(r"/api/files/(\d+)", path)
-        if m:
-            if DATEIEN.pop(int(m.group(1)), None) is None:
-                return self._send(404, {"message": "Not found"})
-            self.send_response(204)
-            self.end_headers()
-            return
         m = re.fullmatch(r"/api/groups/(\d+)/members/(\d+)", path)
         if not m:
             return self._send(404, {"message": "Not found"})
@@ -304,25 +284,38 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
-        path, _, body = self._record()
+        path, qs, body = self._record()
+        if path == "/" and qs.get("q") == ["churchhome/ajax"]:
+            return self._ajax(body or {})
         if not self._schreib_pruefung():
             return
-        m = re.fullmatch(r"/api/files/person/(\d+)", path)
+        m = re.fullmatch(r"/api/files/attachments/(\d+)", path)
         if m:
-            pid = int(m.group(1))
-            if pid not in PERSONEN or not body or not body.get("datei"):
+            if not body or not body.get("datei"):
                 return self._send(400, {"message": "Upload fehlerhaft"})
-            f = datei_anlegen(pid, body["datei"])
-            return self._send(200, {"data": [f]})
-        if path == "/api/bulkjobs/group_membership/send-member-email/enqueue":
-            if STATUS["mailfehler"]:
-                STATUS["mailfehler"] = False
-                return self._send(500, {"message": "Mailversand gestört"})
-            data = (body or {}).get("jobData") or {}
-            if any(a not in DATEIEN for a in data.get("attachmentIds", [])) or not data.get("subject"):
-                return self._send(400, {"message": "jobData fehlerhaft"})
-            return self._send(201, {"data": {"jobGuid": "TEST-GUID", "jobGroup": "x", "numberOfQueuedJobs": 1}})
+            STATUS["naechste_id"] += 1
+            name = f"abc{STATUS['naechste_id']}-1795792218-{body['datei']}"
+            ANHAENGE[name] = body["datei"]
+            return self._send(200, {"data": [{"id": None, "domainType": "attachments",
+                                              "domainId": m.group(1), "name": body["datei"],
+                                              "filename": name}]})
         self._send(405, {"message": "nicht erlaubt"})
+
+    def _ajax(self, body):
+        """Ältere CT-Schnittstelle: antwortet immer mit HTTP 200 und status success/error."""
+        if SESSION_COOKIE not in (self.headers.get("Cookie") or ""):
+            return self._send(200, {"status": "error", "message": "Session expired!"})
+        if self.headers.get("CSRF-Token") != CSRF:
+            return self._send(200, {"status": "error", "message": "CSRF-Token fehlt"})
+        if body.get("func") != "sendEMailToPersonIds":
+            return self._send(200, {"status": "error", "message": "unbekannte Funktion"})
+        if STATUS["mailfehler"]:
+            STATUS["mailfehler"] = False
+            return self._send(200, {"status": "error", "message": "Mailversand gestört"})
+        if body.get("attachments") and body["attachments"] not in ANHAENGE:
+            return self._send(200, {"status": "error", "message": "Anhang unbekannt"})
+        MAILS.append(body)
+        return self._send(200, {"status": "success", "data": None})
 
     def log_message(self, *a):
         pass

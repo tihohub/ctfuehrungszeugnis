@@ -8,10 +8,10 @@ import { readFileSync } from "node:fs";
 const code = ["web/einstellungen.js", "web/ct-daten.js"]
   .map((f) => readFileSync(f, "utf8"))
   .join("\n");
-const { EINSTELLUNGEN, aufbereiten, zaehlen, filtern, fzJahrLesen, aktionMoeglich, schreibGruppe, entfernGruppe, eigeneAltDatei, mailVorschau } =
+const { EINSTELLUNGEN, aufbereiten, zaehlen, filtern, fzJahrLesen, aktionMoeglich, schreibGruppe, entfernGruppe, mailVorschau } =
   new Function(
     code +
-      "\nreturn { EINSTELLUNGEN, aufbereiten, zaehlen, filtern, fzJahrLesen, aktionMoeglich, schreibGruppe, entfernGruppe, eigeneAltDatei, mailVorschau };",
+      "\nreturn { EINSTELLUNGEN, aufbereiten, zaehlen, filtern, fzJahrLesen, aktionMoeglich, schreibGruppe, entfernGruppe, mailVorschau };",
   )();
 
 const E = EINSTELLUNGEN;
@@ -141,15 +141,6 @@ test("Bescheinigung: nur für Personen in Stufe 3", () => {
   assert.equal(aktionMoeglich("bescheinigung", { stufe: 3, inStufe1: true }), true);
   assert.equal(aktionMoeglich("bescheinigung", { stufe: 2, inStufe1: true }), false);
   assert.equal(aktionMoeglich("bescheinigung", { stufe: 3, inStufe1: false }), false);
-});
-
-test("Aufräumen: nur eigene Dateien und erst nach der Wartezeit", () => {
-  const jetzt = new Date("2027-01-18T12:00:00Z");
-  const f = (name, zeit) => ({ id: 1, name, createdDate: zeit });
-  assert.equal(eigeneAltDatei(E, f(E.anhangName, "2027-01-18T10:00:00Z"), jetzt), true);
-  assert.equal(eigeneAltDatei(E, f(E.anhangName, "2027-01-18T11:30:00Z"), jetzt), false); // zu frisch
-  assert.equal(eigeneAltDatei(E, f("Arbeitsvertrag.pdf", "2020-01-01T00:00:00Z"), jetzt), false);
-  assert.equal(eigeneAltDatei(E, f(E.anhangName, "kein Datum"), jetzt), false);
 });
 
 test("Mailvorschau: Vorname eingesetzt und gegen HTML geschützt", () => {

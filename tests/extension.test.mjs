@@ -294,7 +294,15 @@ test("Weiterschieben: scheitert das Entfernen der alten Stufe, gibt es einen Hin
 // ---- Bescheinigung senden (v0.3) ----
 
 const PDF = { name: "Bescheinigung David.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 Test") };
-const dateien = async () => (await fetch(CT + "/_test/files")).json();
+const mails = async () => (await fetch(CT + "/_test/mails")).json();
+const MAILPFAD = "/?q=churchhome/ajax";
+
+async function bescheinigungOeffnen(page, personId) {
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  await waehle(page, personId);
+  await page.click("#ctfz #btnBescheinigung");
+  await page.locator("#ctfz #bescheinigung:not(.hidden)").waitFor();
+}
 
 test("Bescheinigung senden: Knopf nur bei genau einer Person in Stufe 3", async () => {
   const { page } = await oeffnen();
@@ -309,12 +317,9 @@ test("Bescheinigung senden: Knopf nur bei genau einer Person in Stufe 3", async 
   assert.equal(await knopf.isDisabled(), true); // nur Anna, Stufe 5
 });
 
-test("Bescheinigung senden: PDF hochladen, Mail mit Anhang, weiter nach Stufe 4", async () => {
+test("Bescheinigung senden: Anhang hochladen, Mail über CT, weiter nach Stufe 4", async () => {
   const { page, errors } = await oeffnen();
-  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
-  await waehle(page, 4); // David, Stufe 3
-  await page.click("#ctfz #btnBescheinigung");
-  await page.locator("#ctfz #bescheinigung:not(.hidden)").waitFor();
+  await bescheinigungOeffnen(page, 4); // David, Stufe 3
   assert.equal(await page.locator("#ctfz #bEmpfaenger").textContent(), "Wartet, David");
   assert.match(await page.locator("#ctfz #bBetreff").textContent(), /erweitertes Führungszeugnis/);
   assert.match(await page.locator("#ctfz #bVorschau").innerText(), /^Liebe\(r\) David,/);
@@ -343,33 +348,29 @@ test("Bescheinigung senden: PDF hochladen, Mail mit Anhang, weiter nach Stufe 4"
 
   const w = await schreibAnfragen();
   assert.deepEqual(
-    w.map((r) => `${r.method} ${r.path}`),
+    w.map((r) => `${r.method} ${r.path.replace(/attachments\/\d+$/, "attachments/#")}`),
     [
-      "POST /api/files/person/4",
-      "POST /api/bulkjobs/group_membership/send-member-email/enqueue",
+      "POST /api/files/attachments/#",
+      `POST ${MAILPFAD}`,
       "PUT /api/groups/2401/members/4",
       "DELETE /api/groups/2398/members/4",
     ],
   );
   assert.ok(w.every((r) => r.csrf === "csrf-test-token"));
-  // Datei wird unter festem Namen abgelegt, nicht unter dem Namen von Annettes Datei
-  assert.equal(w[0].body.datei, "FZ-Bescheinigung-EC-West.pdf");
-  const f = await dateien();
-  assert.equal(f.length, 1);
-  const mail = w[1].body;
-  assert.deepEqual(mail.domainObjectIdentifiers, [4 * 1000 + 2398]); // Mitgliedschaft in Stufe 3
-  assert.deepEqual(mail.actionContext, { groupId: 2398 });
-  assert.deepEqual(mail.jobData.attachmentIds, [f[0].id]);
-  assert.match(mail.jobData.body, /\{\{\{person\.firstName\}\}\}/); // Platzhalter setzt CT ein
-  assert.equal(mail.jobData.addSignOutUrl, false);
+  assert.equal(w[0].body.datei, "Bescheinigung David.pdf");
+  const [mail] = await mails();
+  assert.equal(mail.func, "sendEMailToPersonIds");
+  assert.equal(mail.ids, "4"); // nur diese Person, keine Kopie an andere
+  assert.equal(mail.group_id, 2398); // Gruppe der Stufe 3
+  assert.match(mail.attachments, /-Bescheinigung David\.pdf$/);
+  assert.match(mail.betreff, /erweitertes Führungszeugnis/);
+  assert.match(mail.inhalt, /\{\{\{person\.firstName\}\}\}/); // Platzhalter setzt CT ein
   assert.deepEqual(errors, []);
 });
 
-test("Bescheinigung senden: ohne PDF, Abbrechen und gestörter Versand ändern nichts", async () => {
+test("Bescheinigung senden: ohne PDF, Abbrechen und Fehler von CT ändern nichts", async () => {
   const { page } = await oeffnen();
-  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
-  await waehle(page, 4);
-  await page.click("#ctfz #btnBescheinigung");
+  await bescheinigungOeffnen(page, 4);
   await page.click("#ctfz #bSenden"); // ohne Datei
   assert.match(await page.locator("#ctfz #meldung").textContent(), /PDF\) auswählen/);
   await page.setInputFiles("#ctfz #bDatei", PDF);
@@ -382,39 +383,32 @@ test("Bescheinigung senden: ohne PDF, Abbrechen und gestörter Versand ändern n
   await page.click("#ctfz #bSenden");
   const m = page.locator("#ctfz #meldung.fehlerhaft", { hasText: /Nicht gesendet/ });
   await m.waitFor();
-  // Hochgeladene Datei wurde wieder gelöscht, Person bleibt in Stufe 3
-  assert.deepEqual(await dateien(), []);
+  assert.match(await m.textContent(), /Mail nicht gesendet \(Mailversand gestört\)/);
+  // Keine Mail, keine Änderung der Stufe; Bereich bleibt offen
+  assert.deepEqual(await mails(), []);
   assert.deepEqual(
-    (await schreibAnfragen()).map((r) => r.method + " " + r.path.replace(/\d+$/, "#")),
-    ["POST /api/files/person/#", "POST /api/bulkjobs/group_membership/send-member-email/enqueue", "DELETE /api/files/#"],
+    (await schreibAnfragen()).map((r) => `${r.method} ${r.path.replace(/attachments\/\d+$/, "attachments/#")}`),
+    ["POST /api/files/attachments/#", `POST ${MAILPFAD}`],
   );
   assert.equal(await page.locator("#ctfz #bescheinigung").isVisible(), true);
   assert.match(await zeileVon(page, 4), /3 · Bei EC West gemeldet/);
 });
 
-test("Aufräumen: alte eigene Bescheinigungen werden gelöscht, andere Dateien nie", async () => {
-  await fetch(CT + "/_test/reset");
-  // Eva (5) ist seit 5 Tagen in Stufe 4
-  const alt = await (await fetch(CT + "/_test/datei?person=5&name=FZ-Bescheinigung-EC-West.pdf&alter=120")).json();
-  const neu = await (await fetch(CT + "/_test/datei?person=5&name=FZ-Bescheinigung-EC-West.pdf&alter=5")).json();
-  const fremd = await (await fetch(CT + "/_test/datei?person=5&name=Arbeitsvertrag.pdf&alter=999")).json();
-  const ctx = await browser.newContext();
-  await ctx.addCookies([{ name: "ct_session", value: "angemeldet", url: CT }]);
-  const page = await ctx.newPage();
-  await page.goto(EXT);
-  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
-  for (let i = 0; i < 50 && (await dateien()).some((f) => f.id === alt.id); i++)
-    await new Promise((r) => setTimeout(r, 100));
-  assert.deepEqual((await dateien()).map((f) => f.id).sort(), [neu.id, fremd.id].sort());
-  const w = await schreibAnfragen();
-  assert.deepEqual(w.map((r) => `${r.method} ${r.path}`), [`DELETE /api/files/${alt.id}`]);
+test("Bescheinigung senden: abgelaufene CT-Sitzung wird gemeldet", async () => {
+  const { page } = await oeffnen();
+  await bescheinigungOeffnen(page, 4);
+  await page.setInputFiles("#ctfz #bDatei", PDF);
+  await page.context().clearCookies(); // Sitzung weg, wie nach einer Abmeldung
+  page.once("dialog", (d) => d.accept());
+  await page.click("#ctfz #bSenden");
+  const m = page.locator("#ctfz #meldung.fehlerhaft", { hasText: /Nicht gesendet/ });
+  await m.waitFor();
+  assert.deepEqual(await mails(), []);
 });
 
 test("Bescheinigung senden: PDF per Drag & Drop, kein PDF wird abgelehnt", async () => {
   const { page } = await oeffnen();
-  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
-  await waehle(page, 4);
-  await page.click("#ctfz #btnBescheinigung");
+  await bescheinigungOeffnen(page, 4);
   const ziehen = (name, typ) =>
     page.evaluate(([n, t]) => {
       const dt = new DataTransfer();
@@ -431,5 +425,5 @@ test("Bescheinigung senden: PDF per Drag & Drop, kein PDF wird abgelehnt", async
   page.once("dialog", (d) => d.accept());
   await page.click("#ctfz #bSenden");
   await page.locator("#ctfz #meldung:not(.hidden)", { hasText: /^Bescheinigung an / }).waitFor();
-  assert.equal((await dateien()).length, 1);
+  assert.equal((await mails()).length, 1);
 });
