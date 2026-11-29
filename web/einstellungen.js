@@ -26,22 +26,36 @@ const EINSTELLUNGEN = {
   // Ab so vielen Tagen in Stufe 3 oder 4 gilt eine Person als „wartet lange“
   warteTage: 21,
 
-  // Mail „Bescheinigung senden“ (Stufe 3 → 4). Vorläufig hier gepflegt; später ggf. als
-  // E-Mail-Vorlage in CT. {{{person.firstName}}} setzt CT beim Versand durch den Vornamen.
+  // Kürzel der Extension in CT (für den Datenspeicher der Extension)
+  extensionKuerzel: "fuehrungszeugnis",
+
+  // Die Mailvorlagen pflegt das Gemeindebüro in der Extension. Sie liegen im Datenspeicher der
+  // Extension in CT, im Ordner (CT: „Kategorie“) mit diesem Kürzel. Nur dorthin schreibt die
+  // Extension (siehe AGENTS.md).
+  vorlagenOrdner: { kuerzel: "mailvorlagen", name: "Mailvorlagen" },
+
+  // Standardvorlage: wird angeboten, solange noch keine Vorlage angelegt ist. Normaler Text;
+  // Leerzeile = neuer Absatz, Zeilen mit „- “ = Aufzählung, {Vorname} = Vorname der Person.
   // [Eckige Klammern] ergänzt das Gemeindebüro.
-  mail: {
+  standardVorlage: {
+    name: "Bescheinigung (Standard)",
     betreff: "Dein erweitertes Führungszeugnis für die Mitarbeit bei uns",
-    text: `<p>Liebe(r) {{{person.firstName}}},</p>
-<p>schön, dass du im Bereich Kinder, Jugend und Familie mitarbeitest! Dafür brauchen wir von allen ab 14 Jahren ein <b>erweitertes Führungszeugnis</b>.</p>
-<p>Im Anhang findest du eine <b>Bescheinigung vom EC West</b>. Mit ihr ist das Führungszeugnis für dich <b>kostenfrei</b>.</p>
-<p><b>So beantragst du es:</b></p>
-<ul>
-<li><b>Wohnort Mainz / Rheinland-Pfalz:</b> online beim Bürgeramt: [Link]. Gib an: [nötige Angaben]. Lade die Bescheinigung hoch.</li>
-<li><b>Wohnort Hessen:</b> online über das Bundesamt für Justiz (fuehrungszeugnis.bund.de). Dafür brauchst du einen Personalausweis mit Online-Ausweisfunktion. Ohne sie geht es persönlich beim Bürgeramt; die Bescheinigung bitte mitnehmen.</li>
-</ul>
-<p>Die Bearbeitung dauert etwa zwei Wochen. Bitte schick das <b>Original</b> des Führungszeugnisses an: [Adresse Gemeindebüro]. Wir sehen es ein und leiten es an den EC West weiter. Dort wird es nach der Erfassung vernichtet.</p>
-<p>Übrigens: Vom EC West bekommst du womöglich auch eine Erinnerung, dass dein Führungszeugnis erneuert werden muss. Das hat seine Richtigkeit.</p>
-<p>Danke und viele Grüße<br />[Annette, Gemeindebüro]</p>`,
+    text: `Liebe(r) {Vorname},
+
+schön, dass du im Bereich Kinder, Jugend und Familie mitarbeitest! Dafür brauchen wir von allen ab 14 Jahren ein erweitertes Führungszeugnis.
+
+Im Anhang findest du eine Bescheinigung vom EC West. Mit ihr ist das Führungszeugnis für dich kostenfrei.
+
+So beantragst du es:
+- Wohnort Mainz / Rheinland-Pfalz: online beim Bürgeramt: [Link]. Gib an: [nötige Angaben]. Lade die Bescheinigung hoch.
+- Wohnort Hessen: online über das Bundesamt für Justiz (fuehrungszeugnis.bund.de). Dafür brauchst du einen Personalausweis mit Online-Ausweisfunktion. Ohne sie geht es persönlich beim Bürgeramt; die Bescheinigung bitte mitnehmen.
+
+Die Bearbeitung dauert etwa zwei Wochen. Bitte schick das Original des Führungszeugnisses an: [Adresse Gemeindebüro]. Wir sehen es ein und leiten es an den EC West weiter. Dort wird es nach der Erfassung vernichtet.
+
+Übrigens: Vom EC West bekommst du womöglich auch eine Erinnerung, dass dein Führungszeugnis erneuert werden muss. Das hat seine Richtigkeit.
+
+Danke und viele Grüße
+[Annette, Gemeindebüro]`,
   },
 
 };

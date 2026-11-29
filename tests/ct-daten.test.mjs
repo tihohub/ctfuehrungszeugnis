@@ -152,9 +152,39 @@ test("Bescheinigung: nur für Personen in Stufe 3", () => {
 });
 
 test("Mailvorschau: Vorname eingesetzt und gegen HTML geschützt", () => {
-  assert.match(mailVorschau(E, "Anna"), /^<p>Liebe\(r\) Anna,/);
-  assert.match(mailVorschau(E, "<b>X</b>"), /&#60;b&#62;X/);
-  assert.doesNotMatch(mailVorschau(E, "Anna"), /\{\{\{/);
+  const v = E.standardVorlage;
+  assert.match(mailVorschau(v, "Anna"), /^<p>Liebe\(r\) Anna,/);
+  assert.match(mailVorschau(v, "<b>X</b>"), /&#60;b&#62;X/);
+  assert.doesNotMatch(mailVorschau(v, "Anna"), /\{\{\{|\{Vorname\}/);
+});
+
+test("Vorlagentext → HTML: Absätze, Zeilenumbrüche, Aufzählung, Platzhalter, Schutz", () => {
+  const { textZuHtml, vorlageZuMail } = new Function(code + "\nreturn { textZuHtml, vorlageZuMail };")();
+  assert.equal(
+    textZuHtml("Hallo {Vorname},\n\nZeile 1\nZeile 2\n\n- a\n- b <x>\n\n\nEnde"),
+    "<p>Hallo {{{person.firstName}}},</p>\n<p>Zeile 1<br />Zeile 2</p>\n<ul><li>a</li><li>b &#60;x&#62;</li></ul>\n<p>Ende</p>",
+  );
+  assert.equal(textZuHtml("a\r\n\r\nb"), "<p>a</p>\n<p>b</p>");
+  // Aufzählung direkt unter einer Zeile, ohne Leerzeile dazwischen
+  assert.equal(textZuHtml("So geht es:\n- eins\n- zwei\nDanach"), "<p>So geht es:</p>\n<ul><li>eins</li><li>zwei</li></ul>\n<p>Danach</p>");
+  assert.deepEqual(vorlageZuMail({ name: "x", betreff: "B", text: "T {Vorname}" }), {
+    betreff: "B",
+    inhalt: "<p>T {{{person.firstName}}}</p>",
+  });
+  // Die Standardvorlage ergibt eine Mail mit Platzhalter und Aufzählung
+  const html = textZuHtml(E.standardVorlage.text);
+  assert.match(html, /^<p>Liebe\(r\) \{\{\{person\.firstName\}\}\},<\/p>/);
+  assert.match(html, /<ul><li>Wohnort Mainz/);
+});
+
+test("Mailvorlagen: geschrieben wird nur in den Ordner „Mailvorlagen“", () => {
+  const { vorlagenPfad, vorlagePruefen } = new Function(code + "\nreturn { vorlagenPfad, vorlagePruefen };")();
+  assert.equal(vorlagenPfad(E, 13, { id: 4, shorty: "mailvorlagen" }), "/custommodules/13/customdatacategories/4/customdatavalues");
+  assert.throws(() => vorlagenPfad(E, 13, { id: 5, shorty: "anderes" }), /nicht geschrieben/);
+  assert.throws(() => vorlagenPfad(E, 13, null), /nicht geschrieben/);
+  assert.throws(() => vorlagePruefen({ name: "", betreff: "b", text: "t" }), /Name/);
+  assert.throws(() => vorlagePruefen({ name: "n", betreff: " ", text: "t" }), /Betreff/);
+  vorlagePruefen({ name: "n", betreff: "b", text: "t" });
 });
 
 test("Schritt-Nummern: Stufe 2–5 heißen Schritt 1–4", () => {

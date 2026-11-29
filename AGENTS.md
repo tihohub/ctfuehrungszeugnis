@@ -57,9 +57,11 @@ Führungszeugnisse (FZ) für Mitarbeitende im Bereich Kinder, Jugend und Familie
     Jahreslauf entfernt (eigene, noch zu besprechende Funktion),
   - das Personenfeld „Jahr letztes Führungszeugnis“,
   - der Mailversand an Mitglieder der FZ-Gruppen, inkl. Hochladen der Bescheinigung als
-    Mail-Anhang (wie beim Schreiben einer Mail in der CT-Oberfläche).
-  Diese Grenzen sind zusätzlich im Code abgesichert (`schreibGruppe`, `entfernGruppe` in
-  `web/ct-daten.js`). Jede weitere ändernde Funktion muss vorher mit dem Inhaber besprochen
+    Mail-Anhang (wie beim Schreiben einer Mail in der CT-Oberfläche),
+  - die Mailvorlagen: Einträge im Ordner „Mailvorlagen“ (Kürzel `mailvorlagen`) des
+    Datenspeichers der Extension in CT; dazu einmalig das Anlegen dieses Ordners.
+  Diese Grenzen sind zusätzlich im Code abgesichert (`schreibGruppe`, `entfernGruppe`,
+  `vorlagenPfad` in `web/ct-daten.js`). Jede weitere ändernde Funktion muss vorher mit dem Inhaber besprochen
   werden.
 - Vor jeder Änderung fragt die Extension mit den Namen der betroffenen Personen nach.
 - Schreibende Anfragen schicken das CSRF-Token von CT (`/csrftoken`) mit.
@@ -92,7 +94,8 @@ Führungszeugnisse (FZ) für Mitarbeitende im Bereich Kinder, Jugend und Familie
 ## Aufbau des Repos
 - `docs/konzept.md` – fachliches Konzept (Gruppen, Regeln, Routinen, Rechte, Tests)
 - `web/` – Quelltext der Extension:
-  - `einstellungen.js` – Gruppen-IDs der Stufen, FZ-Feld, Fristen (TEST- oder echte Gruppen)
+  - `einstellungen.js` – Gruppen-IDs der Stufen, FZ-Feld, Fristen (TEST- oder echte Gruppen),
+    Ordner der Mailvorlagen und Standardvorlage
   - `ct-daten.js` – einzige Stelle für Anfragen an CT, dazu die Datenaufbereitung
   - `app.js`, `index.html`, `style.css` – Oberfläche
 - `tools/build_extension.py` – baut aus `web/` das ZIP für CT (Aufruf:
@@ -134,6 +137,13 @@ nicht offiziell dokumentiert; Erweiterungen sind bei CT eine Beta-Funktion):
      `inhalt`, `attachments` (der `filename`), `group_id`; Antwort `{status: "success"}`.
      Platzhalter `{{person.firstName}}` und `{{{person.firstName}}}` werden ersetzt.
   Nach einem CT-Update zuerst diesen Weg prüfen.
+- **Datenspeicher der Extension** (in CT geprüft am 29.11.2026; Aufbau wie in der offiziellen
+  Vorlage `churchtools/extension-boilerplate`): `GET /custommodules/fuehrungszeugnis` liefert die
+  Modul-ID; Ordner unter `/custommodules/<id>/customdatacategories`, Einträge unter
+  `…/customdatacategories/<Ordner>/customdatavalues` (je Eintrag ein Text, hier JSON
+  `{name, betreff, text}`). Rechte vergibt CT im Modul „Führungszeugnisse“: „sehen“, „Kategorien
+  …“ und „Daten in Kategorie …“, letztere je Ordner. Für das Gemeindebüro reichen: Modul sehen,
+  Kategorien sehen und Daten sehen/erstellen/bearbeiten/löschen im Ordner „Mailvorlagen“.
 - **Nicht verwenden:** Der Sammelauftrag `send-member-email` (`/bulkjobs/…/enqueue`) mit
   Betreff und Text verschickt **keine** Mail: CT verlangt dafür eine gespeicherte `emailId`
   (belegt im CT-Systemprotokoll, 27.11.2026).

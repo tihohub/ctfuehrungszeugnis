@@ -3,7 +3,8 @@
 // Einzige Stelle mit Anfragen an CT. Die Extension läuft innerhalb von CT (Adresse /ccm/…)
 // und nutzt die Anmeldung des Nutzers in CT. Ein Login-Token ist nicht nötig.
 // Geändert werden nur: Aufnahme in die Stufen 3–5, Entfernen aus den Stufen 2–4 beim
-// Weiterschieben, das FZ-Personenfeld und der Mailversand mit Bescheinigung (siehe AGENTS.md).
+// Weiterschieben, das FZ-Personenfeld, der Mailversand mit Bescheinigung und die Mailvorlagen
+// im Ordner „Mailvorlagen“ des Datenspeichers der Extension (siehe AGENTS.md).
 
 // ---- Anfragen an CT ----
 
@@ -152,7 +153,7 @@ async function anhangHochladen(datei) {
 // Mail mit Anhang an eine Person. Nutzt dieselbe (ältere, nicht dokumentierte) Schnittstelle
 // wie die CT-Oberfläche: POST /?q=churchhome/ajax mit func „sendEMailToPersonIds“. CT
 // antwortet sofort mit {status: "success"} oder {status: "error", message}.
-async function mailMitAnhang(einstellungen, stufe, personId, anhangDateiname) {
+async function mailMitAnhang(einstellungen, stufe, personId, anhangDateiname, mail) {
   const gid = schreibGruppe(einstellungen, stufe);
   const headers = { Accept: "application/json", "Content-Type": "application/json" };
   const token = await csrfToken();
@@ -167,8 +168,8 @@ async function mailMitAnhang(einstellungen, stufe, personId, anhangDateiname) {
       body: JSON.stringify({
         func: "sendEMailToPersonIds",
         ids: String(personId),
-        betreff: einstellungen.mail.betreff,
-        inhalt: einstellungen.mail.text,
+        betreff: mail.betreff,
+        inhalt: mail.inhalt,
         attachments: anhangDateiname,
         domain_id: null,
         group_id: gid,
@@ -190,18 +191,131 @@ async function mailMitAnhang(einstellungen, stufe, personId, anhangDateiname) {
 
 // Ablauf „Bescheinigung senden“: PDF als Mail-Anhang hochladen → Mail an die Person →
 // erst wenn CT den Versand bestätigt, nach Stufe 4 weiterschieben.
-async function bescheinigungSenden(einstellungen, zeile, datei) {
+// mail: {betreff, inhalt} – aus der gewählten Vorlage (vorlageZuMail)
+async function bescheinigungSenden(einstellungen, zeile, datei, mail) {
+  if (!mail || !mail.betreff || !mail.inhalt) throw new Error("Bitte eine Mailvorlage auswählen");
   if (zeile.stufe !== 3) throw new Error("Person ist nicht in Stufe 3");
   if (!datei || !/\.pdf$/i.test(datei.name || "")) throw new Error("Bitte eine PDF-Datei auswählen");
   const anhang = await anhangHochladen(datei);
-  await mailMitAnhang(einstellungen, 3, zeile.personId, anhang);
+  await mailMitAnhang(einstellungen, 3, zeile.personId, anhang, mail);
   return weiterschieben(einstellungen, zeile, 4);
 }
 
+// ---- Mailvorlagen (Datenspeicher der Extension in CT) ----
+//
+// CT stellt jeder Extension einen eigenen Datenspeicher bereit: /custommodules/<id>, darin
+// Ordner („customdatacategories“) mit Einträgen („customdatavalues“, ein Text je Eintrag).
+// Jede Vorlage ist ein Eintrag mit JSON {name, betreff, text} im Ordner „Mailvorlagen“.
+
+let MODUL_ID;
+
+async function modulId(einstellungen) {
+  if (MODUL_ID === undefined) {
+    const d = (await ctGet(`/custommodules/${einstellungen.extensionKuerzel}`)).data;
+    if (!d || !d.id) throw new Error("Datenspeicher der Extension nicht gefunden");
+    MODUL_ID = d.id;
+  }
+  return MODUL_ID;
+}
+
+// Lädt den Ordner „Mailvorlagen“ und seine Vorlagen. ordner ist null, wenn er fehlt.
+async function ladeVorlagen(einstellungen) {
+  const mid = await modulId(einstellungen);
+  const ordnerListe = (await ctGet(`/custommodules/${mid}/customdatacategories`)).data || [];
+  const ordner = ordnerListe.find((o) => o.shorty === einstellungen.vorlagenOrdner.kuerzel) || null;
+  if (!ordner) return { ordner: null, vorlagen: [] };
+  const werte =
+    (await ctGet(`/custommodules/${mid}/customdatacategories/${ordner.id}/customdatavalues`)).data || [];
+  const vorlagen = [];
+  for (const w of werte) {
+    let v = {};
+    try {
+      v = JSON.parse(w.value);
+    } catch {
+      continue; // kein gültiger Eintrag
+    }
+    vorlagen.push({ id: w.id, name: v.name || "(ohne Name)", betreff: v.betreff || "", text: v.text || "" });
+  }
+  vorlagen.sort((a, b) => a.name.localeCompare(b.name, "de"));
+  return { ordner, vorlagen };
+}
+
+// Schutz: geschrieben wird nur in den Ordner „Mailvorlagen“
+function vorlagenPfad(einstellungen, mid, ordner) {
+  if (!ordner || ordner.shorty !== einstellungen.vorlagenOrdner.kuerzel)
+    throw new Error("In diesen Ordner wird nicht geschrieben");
+  return `/custommodules/${mid}/customdatacategories/${ordner.id}/customdatavalues`;
+}
+
+// Legt den Ordner „Mailvorlagen“ einmalig an (braucht das Recht „Kategorien erstellen“)
+async function vorlagenOrdnerAnlegen(einstellungen) {
+  const mid = await modulId(einstellungen);
+  const o = einstellungen.vorlagenOrdner;
+  const d = await ctSchreiben("POST", `/custommodules/${mid}/customdatacategories`, {
+    customModuleId: mid,
+    name: o.name,
+    shorty: o.kuerzel,
+    description: "Mailvorlagen der Extension Führungszeugnisse",
+  });
+  return d && d.data ? d.data : d;
+}
+
+function vorlagePruefen(v) {
+  for (const [feld, text] of [["name", "Name"], ["betreff", "Betreff"], ["text", "Text"]])
+    if (!String(v[feld] || "").trim()) throw new Error(`Bitte einen ${text} eingeben`);
+}
+
+// Neue Vorlage anlegen (ohne id) oder bestehende ändern (mit id)
+async function vorlageSpeichern(einstellungen, ordner, vorlage) {
+  vorlagePruefen(vorlage);
+  const mid = await modulId(einstellungen);
+  const pfad = vorlagenPfad(einstellungen, mid, ordner);
+  const daten = {
+    dataCategoryId: ordner.id,
+    value: JSON.stringify({ name: vorlage.name.trim(), betreff: vorlage.betreff.trim(), text: vorlage.text }),
+  };
+  if (vorlage.id) return ctSchreiben("PUT", `${pfad}/${vorlage.id}`, daten);
+  return ctSchreiben("POST", pfad, daten);
+}
+
+async function vorlageLoeschen(einstellungen, ordner, vorlageId) {
+  const mid = await modulId(einstellungen);
+  return ctSchreiben("DELETE", `${vorlagenPfad(einstellungen, mid, ordner)}/${vorlageId}`);
+}
+
+// Normaler Text der Vorlage → HTML für die Mail. Leerzeile = neuer Absatz, Zeilen mit „- “ =
+// Aufzählung, {Vorname} = Platzhalter, den CT beim Versand ersetzt.
+function textZuHtml(text) {
+  const esc = (t) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const zeile = (t) => esc(t).replaceAll("{Vorname}", "{{{person.firstName}}}");
+  const teile = [];
+  for (const block of String(text || "").replace(/\r\n/g, "\n").split(/\n\s*\n/)) {
+    // Innerhalb eines Absatzes: aufeinanderfolgende „- “-Zeilen werden eine Aufzählung,
+    // die übrigen Zeilen ein Absatz mit Zeilenumbrüchen
+    let gruppe = null;
+    for (const z of block.split("\n").filter((x) => x.trim() !== "")) {
+      const liste = /^\s*- /.test(z);
+      if (!gruppe || gruppe.liste !== liste) teile.push((gruppe = { liste, zeilen: [] }));
+      gruppe.zeilen.push(liste ? z.replace(/^\s*- /, "") : z);
+    }
+  }
+  return teile
+    .map((g) =>
+      g.liste
+        ? "<ul>" + g.zeilen.map((z) => `<li>${zeile(z)}</li>`).join("") + "</ul>"
+        : "<p>" + g.zeilen.map(zeile).join("<br />") + "</p>",
+    )
+    .join("\n");
+}
+
+function vorlageZuMail(vorlage) {
+  return { betreff: vorlage.betreff, inhalt: textZuHtml(vorlage.text) };
+}
+
 // Vorschau des Mailtextes mit Vornamen (nur zur Anzeige in der Extension)
-function mailVorschau(einstellungen, vorname) {
+function mailVorschau(vorlage, vorname) {
   const sicher = String(vorname || "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  return einstellungen.mail.text.replaceAll("{{{person.firstName}}}", sicher);
+  return textZuHtml(vorlage.text).replaceAll("{{{person.firstName}}}", sicher);
 }
 
 // Schutz: Nur in die Gruppen der Stufen 3–5 darf geschrieben werden
