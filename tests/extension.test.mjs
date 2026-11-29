@@ -405,7 +405,14 @@ test("Bescheinigung senden: Anhang hochladen, Mail über CT, weiter nach Stufe 4
   const { page, errors } = await oeffnen();
   await bescheinigungOeffnen(page, 4); // David, Stufe 3
   assert.equal(await page.locator("#ctfz #bEmpfaenger").textContent(), "Wartet, David");
-  assert.match(await page.locator("#ctfz #bBetreff").textContent(), /erweitertes Führungszeugnis/);
+  // Vorlagen aus dem Datenspeicher der Extension, alphabetisch
+  assert.deepEqual(
+    await page.locator("#ctfz #bVorlage option").evaluateAll((os) => os.map((o) => o.textContent)),
+    ["Andere Vorlage", "Bescheinigung"],
+  );
+  assert.match(await page.locator("#ctfz #bVorschau").innerText(), /^Hallo David,/);
+  await page.selectOption("#ctfz #bVorlage", { label: "Bescheinigung" });
+  assert.equal(await page.locator("#ctfz #bBetreff").textContent(), "Dein erweitertes Führungszeugnis");
   assert.match(await page.locator("#ctfz #bVorschau").innerText(), /^Liebe\(r\) David,/);
   assert.match(await page.locator("#ctfz #bVorschau").innerText(), /Wohnort Hessen/);
 
@@ -447,8 +454,9 @@ test("Bescheinigung senden: Anhang hochladen, Mail über CT, weiter nach Stufe 4
   assert.equal(mail.ids, "4"); // nur diese Person, keine Kopie an andere
   assert.equal(mail.group_id, 2398); // Gruppe der Stufe 3
   assert.match(mail.attachments, /-Bescheinigung David\.pdf$/);
-  assert.match(mail.betreff, /erweitertes Führungszeugnis/);
-  assert.match(mail.inhalt, /\{\{\{person\.firstName\}\}\}/); // Platzhalter setzt CT ein
+  assert.equal(mail.betreff, "Dein erweitertes Führungszeugnis");
+  assert.match(mail.inhalt, /^<p>Liebe\(r\) \{\{\{person\.firstName\}\}\},<\/p>/); // Platzhalter setzt CT ein
+  assert.match(mail.inhalt, /<ul><li>Wohnort Mainz: online<\/li>/);
   assert.deepEqual(errors, []);
 });
 
@@ -510,4 +518,126 @@ test("Bescheinigung senden: PDF per Drag & Drop, kein PDF wird abgelehnt", async
   await page.click("#ctfz #bSenden");
   await page.locator("#ctfz #meldung:not(.hidden)", { hasText: /^Bescheinigung an / }).waitFor();
   assert.equal((await mails()).length, 1);
+});
+
+// ---- Mailvorlagen ----
+
+const speicher = async () => (await fetch(CT + "/_test/speicherinhalt")).json();
+
+async function vorlagenOeffnen(page) {
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  await page.click("#ctfz #btnVorlagen");
+  await page.locator("#ctfz #vorlagen:not(.hidden) #vListe li").first().waitFor();
+}
+
+test("Mailvorlagen: anlegen, bearbeiten, löschen; nur im Ordner „Mailvorlagen“", async () => {
+  const { page, errors } = await oeffnen();
+  await vorlagenOeffnen(page);
+  const namen = () => page.locator("#ctfz #vListe .vname").evaluateAll((s) => s.map((x) => x.textContent));
+  assert.deepEqual(await namen(), ["Andere Vorlage", "Bescheinigung"]);
+
+  // Neue Vorlage mit Platzhalter über den Knopf
+  await page.click("#ctfz #vNeu");
+  await page.fill("#ctfz #vName", "Erinnerung");
+  await page.fill("#ctfz #vBetreff", "Bitte denk an dein Führungszeugnis");
+  await page.fill("#ctfz #vText", "Hallo ,\n\nbitte denk daran.");
+  await page.locator("#ctfz #vText").evaluate((t) => t.setSelectionRange(6, 6));
+  await page.click("#ctfz #vVorname");
+  assert.equal(await page.locator("#ctfz #vText").inputValue(), "Hallo {Vorname},\n\nbitte denk daran.");
+  assert.match(await page.locator("#ctfz #vVorschau").innerText(), /^Hallo Anna,/);
+  await page.click("#ctfz #vSpeichern");
+  await page.locator("#ctfz #meldung", { hasText: "gespeichert" }).waitFor();
+  await page.locator('#ctfz #vListe .vname:text("Erinnerung")').waitFor();
+  let s = await speicher();
+  const neu = s.werte.find((w) => JSON.parse(w.value).name === "Erinnerung");
+  assert.equal(neu.dataCategoryId, 4);
+  assert.deepEqual(JSON.parse(neu.value), {
+    name: "Erinnerung",
+    betreff: "Bitte denk an dein Führungszeugnis",
+    text: "Hallo {Vorname},\n\nbitte denk daran.",
+  });
+
+  // Bearbeiten
+  await page.click('#ctfz #vListe li[data-vorlage="8"] button:text("Bearbeiten")');
+  assert.equal(await page.locator("#ctfz #vName").inputValue(), "Andere Vorlage");
+  await page.fill("#ctfz #vName", "Andere Vorlage (neu)");
+  await page.click("#ctfz #vSpeichern");
+  await page.locator('#ctfz #vListe .vname:text("Andere Vorlage (neu)")').waitFor();
+
+  // Ohne Betreff wird nicht gespeichert
+  await page.click("#ctfz #vNeu");
+  await page.fill("#ctfz #vName", "Unvollständig");
+  await page.fill("#ctfz #vText", "Text");
+  await page.click("#ctfz #vSpeichern");
+  assert.match(await page.locator("#ctfz #meldung").textContent(), /nicht gespeichert: Bitte einen Betreff/);
+  await page.click("#ctfz #vAbbrechen");
+
+  // Löschen mit Rückfrage
+  page.once("dialog", (d) => d.accept());
+  await page.click('#ctfz #vListe li[data-vorlage="7"] button:text("Löschen")');
+  await page.locator('#ctfz #vListe li[data-vorlage="7"]').waitFor({ state: "detached" });
+  s = await speicher();
+  assert.equal(s.werte.some((w) => w.id === 7), false);
+
+  // Alle Änderungen gingen nur in den Ordner 4 („mailvorlagen“), mit CSRF-Token
+  const w = await schreibAnfragen();
+  assert.ok(w.length >= 3);
+  assert.ok(w.every((r) => r.path.startsWith("/api/custommodules/13/customdatacategories/4/customdatavalues")));
+  assert.ok(w.every((r) => r.csrf === "csrf-test-token"));
+  assert.deepEqual(errors, []);
+});
+
+test("Mailvorlagen: Ordner fehlt → anlegen, dann Standardvorlage übernehmen", async () => {
+  const { page } = await oeffnen();
+  await fetch(CT + "/_test/speicher?zustand=ohneordner");
+  await page.reload();
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  await page.click("#ctfz #btnVorlagen");
+  await page.locator("#ctfz #vOrdnerAnlegen:not(.hidden)").waitFor();
+  assert.match(await page.locator("#ctfz #vHinweis").textContent(), /Ordner „Mailvorlagen“ fehlt/);
+  await page.click("#ctfz #vOrdnerAnlegen");
+  await page.locator("#ctfz #vStandard:not(.hidden)").waitFor();
+  assert.match(await page.locator("#ctfz #vHinweis").textContent(), /Noch keine Vorlage/);
+  await page.click("#ctfz #vStandard");
+  await page.locator('#ctfz #vListe .vname:text("Bescheinigung (Standard)")').waitFor();
+  const s = await speicher();
+  assert.deepEqual(s.ordner.map((o) => o.shorty), ["mailvorlagen"]);
+  assert.match(JSON.parse(s.werte[0].value).text, /^Liebe\(r\) \{Vorname\},/);
+});
+
+test("Mailvorlagen: ohne Rechte verständlicher Hinweis, Senden nicht möglich", async () => {
+  const { page } = await oeffnen();
+  await fetch(CT + "/_test/speicher?zustand=keinrecht");
+  await page.reload();
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  await page.click("#ctfz #btnVorlagen");
+  await page.locator("#ctfz #vHinweis:not(.hidden)").waitFor();
+  assert.match(await page.locator("#ctfz #vHinweis").textContent(), /konnten nicht geladen werden: HTTP 403/);
+  assert.equal(await page.locator("#ctfz #vNeu").isVisible(), false);
+  await page.click("#ctfz #vSchliessen");
+  await waehle(page, 4);
+  await page.click("#ctfz #btnBescheinigung");
+  await page.locator("#ctfz #bKeineVorlage:not(.hidden)").waitFor();
+  assert.match(await page.locator("#ctfz #bKeineVorlage").textContent(), /nicht verfügbar/);
+  assert.equal(await page.locator("#ctfz #bSenden").isDisabled(), true);
+});
+
+test("Bescheinigung senden: zuletzt benutzte Vorlage ist vorausgewählt", async () => {
+  const { page } = await oeffnen();
+  await bescheinigungOeffnen(page, 4);
+  await page.selectOption("#ctfz #bVorlage", { label: "Andere Vorlage" });
+  await page.setInputFiles("#ctfz #bDatei", PDF);
+  page.once("dialog", (d) => d.accept());
+  await page.click("#ctfz #bSenden");
+  await page.locator("#ctfz #meldung:not(.hidden)", { hasText: /^Bescheinigung an / }).waitFor();
+  assert.equal((await mails())[0].betreff, "Anderer Betreff");
+  // Nächste Person in Schritt 2: Clara erst melden, dann öffnen
+  await waehle(page, 3);
+  page.once("dialog", (d) => d.accept());
+  await page.click("#ctfz #btnGemeldet");
+  await page.locator("#ctfz #meldung", { hasText: /Personen gespeichert/ }).waitFor();
+  await page.check('#ctfz tr[data-person="3"] .wahl');
+  await page.click("#ctfz #btnBescheinigung");
+  await page.locator("#ctfz #bescheinigung:not(.hidden)").waitFor();
+  assert.equal(await page.locator("#ctfz #bVorlage option:checked").textContent(), "Andere Vorlage");
 });

@@ -20,6 +20,11 @@ Bescheinigung senden wie in CT (per Mitschnitt der CT-Oberfläche belegt): Anhan
 /_test/mails zeigt die gesendeten Mails, /_test/mailfehler lässt den nächsten Versand
 scheitern (wie CT mit {status: "error"}).
 
+Datenspeicher der Extension (Modul 13) wie in CT (in CT geprüft am 29.11.2026): Ordner
+(/custommodules/13/customdatacategories) mit Einträgen (…/customdatavalues). Anfangs gibt es
+den Ordner „mailvorlagen“ mit zwei Vorlagen. /_test/speicher?zustand=leer|ohneordner|keinrecht
+ändert das für einen Test.
+
 Die Daten hängen vom heutigen Datum ab, damit „seit“, „wartet lange“ und „läuft dieses
 Jahr ab“ in jedem Jahr gleich ausfallen:
 
@@ -82,6 +87,28 @@ MITGLIEDER = {
 REQUESTS = []
 ANHAENGE = {}  # Dateiname → Originalname
 MAILS = []
+MODUL = 13
+
+
+def speicher_anfang():
+    return {
+        "zustand": "normal",
+        "naechste": 100,
+        "ordner": {4: {"id": 4, "customModuleId": MODUL, "shorty": "mailvorlagen",
+                       "name": "Mailvorlagen", "description": "", "data": None}},
+        "werte": {
+            7: {"id": 7, "dataCategoryId": 4, "value": json.dumps({
+                "name": "Bescheinigung", "betreff": "Dein erweitertes Führungszeugnis",
+                "text": "Liebe(r) {Vorname},\n\nim Anhang die Bescheinigung.\n\n"
+                        "- Wohnort Mainz: online\n- Wohnort Hessen: Bundesamt\n\nViele Grüße"})},
+            8: {"id": 8, "dataCategoryId": 4, "value": json.dumps({
+                "name": "Andere Vorlage", "betreff": "Anderer Betreff",
+                "text": "Hallo {Vorname},\n\nanderer Text."})},
+        },
+    }
+
+
+SPEICHER = speicher_anfang()
 STATUS = {"mailfehler": False, "naechste_id": 500}
 ANFANG = copy.deepcopy((PERSONEN, MITGLIEDER))
 
@@ -93,6 +120,8 @@ def zuruecksetzen():
     REQUESTS.clear()
     ANHAENGE.clear()
     MAILS.clear()
+    SPEICHER.clear()
+    SPEICHER.update(speicher_anfang())
     ENTFERNEN_GESPERRT.clear()
     ENTFERNEN_GESPERRT.add(4)
     STATUS.update({"mailfehler": False, "naechste_id": 500})
@@ -167,6 +196,18 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/_test/reset":
             zuruecksetzen()
             return self._send(200, {"ok": True})
+        if path == "/_test/speicher":
+            z = qs["zustand"][0]
+            if z == "leer":
+                SPEICHER["werte"].clear()
+            elif z == "ohneordner":
+                SPEICHER["werte"].clear()
+                SPEICHER["ordner"].clear()
+            SPEICHER["zustand"] = z
+            return self._send(200, {"ok": True})
+        if path == "/_test/speicherinhalt":
+            return self._send(200, {"ordner": list(SPEICHER["ordner"].values()),
+                                    "werte": list(SPEICHER["werte"].values())})
         if path == "/_test/mails":
             return self._send(200, MAILS)
         if path == "/_test/entfernensperre":
@@ -195,6 +236,8 @@ class Handler(BaseHTTPRequestHandler):
             if stufe is None:
                 return self._send(404, {"message": "Not found"})
             return self._send(200, seite([mitglied(p, s, gid) for p, s in MITGLIEDER[stufe]], qs))
+        if self._speicher("GET", path, None):
+            return
         if path == "/api/persons":
             ids = [int(i) for i in qs.get("ids[]", [])]
             return self._send(200, seite([person(i) for i in ids if i in PERSONEN], qs))
@@ -241,9 +284,67 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
 
+    def _speicher(self, methode, path, body):
+        """Datenspeicher der Extension. Gibt True zurück, wenn die Anfrage dazu gehörte."""
+        if path == "/api/custommodules/fuehrungszeugnis" and methode == "GET":
+            if SPEICHER["zustand"] == "keinrecht":
+                self._send(403, {"message": "Keine ausreichende Berechtigung"})
+            else:
+                self._send(200, {"data": {"id": MODUL, "shorty": "fuehrungszeugnis", "name": "Führungszeugnisse"}})
+            return True
+        m = re.fullmatch(rf"/api/custommodules/{MODUL}/customdatacategories(?:/(\d+)(/customdatavalues(?:/(\d+))?)?)?", path)
+        if not m:
+            return False
+        if SPEICHER["zustand"] == "keinrecht":
+            self._send(403, {"message": "Keine ausreichende Berechtigung"})
+            return True
+        cid, werte, wid = m.group(1), m.group(2), m.group(3)
+        if cid is None:
+            if methode == "GET":
+                self._send(200, {"data": list(SPEICHER["ordner"].values())})
+            elif methode == "POST":
+                SPEICHER["naechste"] += 1
+                o = {"id": SPEICHER["naechste"], "customModuleId": MODUL, "shorty": body["shorty"],
+                     "name": body["name"], "description": body.get("description", ""), "data": None}
+                SPEICHER["ordner"][o["id"]] = o
+                self._send(201, {"data": o})
+            else:
+                self._send(405, {"message": "nicht erlaubt"})
+            return True
+        cid = int(cid)
+        if cid not in SPEICHER["ordner"] or not werte:
+            self._send(404, {"message": "Not found"})
+            return True
+        if wid is None:
+            if methode == "GET":
+                self._send(200, {"data": [w for w in SPEICHER["werte"].values() if w["dataCategoryId"] == cid]})
+            elif methode == "POST":
+                SPEICHER["naechste"] += 1
+                w = {"id": SPEICHER["naechste"], "dataCategoryId": cid, "value": body["value"]}
+                SPEICHER["werte"][w["id"]] = w
+                self._send(201, {"data": w})
+            else:
+                self._send(405, {"message": "nicht erlaubt"})
+            return True
+        wid = int(wid)
+        if wid not in SPEICHER["werte"]:
+            self._send(404, {"message": "Not found"})
+        elif methode == "PUT":
+            SPEICHER["werte"][wid]["value"] = body["value"]
+            self._send(200, {"data": SPEICHER["werte"][wid]})
+        elif methode == "DELETE":
+            del SPEICHER["werte"][wid]
+            self.send_response(204)
+            self.end_headers()
+        else:
+            self._send(405, {"message": "nicht erlaubt"})
+        return True
+
     def do_PUT(self):
         path, _, body = self._record()
         if not self._schreib_pruefung():
+            return
+        if self._speicher("PUT", path, body):
             return
         m = re.fullmatch(r"/api/groups/(\d+)/members/(\d+)", path)
         if not m:
@@ -278,6 +379,8 @@ class Handler(BaseHTTPRequestHandler):
         path, _, _ = self._record()
         if not self._schreib_pruefung():
             return
+        if self._speicher("DELETE", path, None):
+            return
         m = re.fullmatch(r"/api/groups/(\d+)/members/(\d+)", path)
         if not m:
             return self._send(404, {"message": "Not found"})
@@ -294,6 +397,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/" and qs.get("q") == ["churchhome/ajax"]:
             return self._ajax(body or {})
         if not self._schreib_pruefung():
+            return
+        if self._speicher("POST", path, body):
             return
         m = re.fullmatch(r"/api/files/attachments/(\d+)", path)
         if m:

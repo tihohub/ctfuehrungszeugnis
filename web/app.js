@@ -6,6 +6,10 @@ const $ = (id) => document.getElementById(id);
 let ZEILEN = [];
 let B_ZEILE = null; // Person, an die gerade eine Bescheinigung gesendet wird
 let B_DATEI = null; // ausgewählte Bescheinigung (PDF)
+let VORLAGEN = { ordner: null, vorlagen: [], fehler: null }; // Mailvorlagen aus CT
+let VORLAGEN_GELADEN = Promise.resolve(); // läuft gerade ein Laden der Vorlagen?
+let V_BEARBEITET = null; // Vorlage, die gerade bearbeitet wird (null = neue)
+const VORLAGE_MERKEN = "ctfz-letzte-vorlage"; // zuletzt benutzte Vorlage (nur in diesem Browser)
 const AUSWAHL = new Set(); // ausgewählte Personen (IDs)
 
 function heuteText() {
@@ -245,13 +249,14 @@ function eingesehen() {
   );
 }
 
-function bescheinigungOeffnen() {
+async function bescheinigungOeffnen() {
+  await VORLAGEN_GELADEN; // Vorlagen werden beim Start im Hintergrund geladen
   const r = ausgewaehlteZeilen()[0];
   if (!r || !aktionMoeglich("bescheinigung", r)) return;
   B_ZEILE = r;
   $("bEmpfaenger").textContent = r.name;
-  $("bBetreff").textContent = EINSTELLUNGEN.mail.betreff;
-  $("bVorschau").innerHTML = mailVorschau(EINSTELLUNGEN, r.vorname);
+  vorlagenAuswahlFuellen();
+  vorlageAnzeigen();
   dateiSetzen(null);
   $("bescheinigung").classList.remove("hidden");
 }
@@ -267,6 +272,166 @@ function dateiSetzen(datei) {
   if (!B_DATEI) $("bDatei").value = "";
 }
 
+// ---- Vorlagen-Auswahl beim Senden ----
+
+function gemerkteVorlage() {
+  try {
+    return localStorage.getItem(VORLAGE_MERKEN);
+  } catch {
+    return null;
+  }
+}
+
+function vorlageMerken(id) {
+  try {
+    localStorage.setItem(VORLAGE_MERKEN, String(id));
+  } catch {}
+}
+
+function vorlagenAuswahlFuellen() {
+  const sel = $("bVorlage");
+  sel.replaceChildren();
+  for (const v of VORLAGEN.vorlagen) sel.append(el("option", { value: String(v.id), text: v.name }));
+  const gemerkt = gemerkteVorlage();
+  if (gemerkt && VORLAGEN.vorlagen.some((v) => String(v.id) === gemerkt)) sel.value = gemerkt;
+  const keine = VORLAGEN.vorlagen.length === 0;
+  $("bKeineVorlage").classList.toggle("hidden", !keine);
+  if (VORLAGEN.fehler) $("bKeineVorlage").textContent = "Mailvorlagen nicht verfügbar: " + VORLAGEN.fehler;
+  sel.disabled = keine;
+  $("bSenden").disabled = keine;
+}
+
+function gewaehlteVorlage() {
+  return VORLAGEN.vorlagen.find((v) => String(v.id) === $("bVorlage").value) || null;
+}
+
+function vorlageAnzeigen() {
+  const v = gewaehlteVorlage();
+  $("bBetreff").textContent = v ? v.betreff : "";
+  $("bVorschau").innerHTML = v && B_ZEILE ? mailVorschau(v, B_ZEILE.vorname) : "";
+}
+
+// ---- Bereich „Mailvorlagen“ ----
+
+function vorlagenLaden() {
+  VORLAGEN_GELADEN = vorlagenHolen();
+  return VORLAGEN_GELADEN;
+}
+
+async function vorlagenHolen() {
+  try {
+    VORLAGEN = { ...(await ladeVorlagen(EINSTELLUNGEN)), fehler: null };
+  } catch (e) {
+    VORLAGEN = { ordner: null, vorlagen: [], fehler: e.message };
+  }
+  vorlagenZeigen();
+  if (B_ZEILE) {
+    vorlagenAuswahlFuellen();
+    vorlageAnzeigen();
+  }
+}
+
+function vorlagenZeigen() {
+  const hinweis = $("vHinweis");
+  const { ordner, vorlagen, fehler } = VORLAGEN;
+  let text = "";
+  if (fehler) text = `Die Mailvorlagen konnten nicht geladen werden: ${fehler}`;
+  else if (!ordner)
+    text =
+      "Der Ordner „Mailvorlagen“ fehlt noch im Datenspeicher der Extension. Er wird einmalig angelegt " +
+      "(dafür ist das Recht „Kategorien erstellen“ nötig).";
+  else if (!vorlagen.length) text = "Noch keine Vorlage vorhanden.";
+  hinweis.textContent = text;
+  hinweis.classList.toggle("hidden", !text);
+  $("vOrdnerAnlegen").classList.toggle("hidden", !!fehler || !!ordner);
+  $("vStandard").classList.toggle("hidden", !ordner || vorlagen.length > 0);
+  $("vNeu").classList.toggle("hidden", !ordner);
+  const liste = $("vListe");
+  liste.replaceChildren();
+  for (const v of vorlagen) {
+    const bearbeiten = el("button", { type: "button", class: "zweitrangig", text: "Bearbeiten" });
+    bearbeiten.addEventListener("click", () => vorlageBearbeiten(v));
+    const loeschen = el("button", { type: "button", class: "zweitrangig", text: "Löschen" });
+    loeschen.addEventListener("click", () => vorlageEntfernen(v));
+    liste.append(
+      el("li", { "data-vorlage": String(v.id) }, el("span", { class: "vname", text: v.name }), bearbeiten, loeschen),
+    );
+  }
+}
+
+function vorlageBearbeiten(v) {
+  V_BEARBEITET = v || null;
+  $("vName").value = v ? v.name : "";
+  $("vBetreff").value = v ? v.betreff : "";
+  $("vText").value = v ? v.text : "";
+  $("vForm").classList.remove("hidden");
+  formVorschau();
+}
+
+function formVorschau() {
+  $("vVorschau").innerHTML = mailVorschau({ text: $("vText").value }, "Anna");
+}
+
+async function vorlageFormSpeichern() {
+  const vorlage = {
+    id: V_BEARBEITET ? V_BEARBEITET.id : undefined,
+    name: $("vName").value,
+    betreff: $("vBetreff").value,
+    text: $("vText").value,
+  };
+  try {
+    await vorlageSpeichern(EINSTELLUNGEN, VORLAGEN.ordner, vorlage);
+  } catch (e) {
+    meldung(`Vorlage nicht gespeichert: ${e.message}`, true);
+    return;
+  }
+  $("vForm").classList.add("hidden");
+  meldung(`Vorlage „${vorlage.name.trim()}“ gespeichert.`);
+  await vorlagenLaden();
+}
+
+async function vorlageEntfernen(v) {
+  if (!confirm(`Vorlage „${v.name}“ löschen?`)) return;
+  try {
+    await vorlageLoeschen(EINSTELLUNGEN, VORLAGEN.ordner, v.id);
+  } catch (e) {
+    meldung(`Vorlage nicht gelöscht: ${e.message}`, true);
+    return;
+  }
+  meldung(`Vorlage „${v.name}“ gelöscht.`);
+  await vorlagenLaden();
+}
+
+async function ordnerAnlegen() {
+  try {
+    await vorlagenOrdnerAnlegen(EINSTELLUNGEN);
+  } catch (e) {
+    meldung(`Ordner nicht angelegt: ${e.message}`, true);
+    return;
+  }
+  await vorlagenLaden();
+}
+
+async function standardUebernehmen() {
+  try {
+    await vorlageSpeichern(EINSTELLUNGEN, VORLAGEN.ordner, { ...EINSTELLUNGEN.standardVorlage });
+  } catch (e) {
+    meldung(`Vorlage nicht gespeichert: ${e.message}`, true);
+    return;
+  }
+  await vorlagenLaden();
+}
+
+function vornameEinfuegen() {
+  const t = $("vText");
+  const start = t.selectionStart ?? t.value.length;
+  const ende = t.selectionEnd ?? t.value.length;
+  t.value = t.value.slice(0, start) + "{Vorname}" + t.value.slice(ende);
+  t.focus();
+  t.selectionStart = t.selectionEnd = start + "{Vorname}".length;
+  formVorschau();
+}
+
 function bescheinigungSchliessen() {
   B_ZEILE = null;
   $("bescheinigung").classList.add("hidden");
@@ -275,7 +440,12 @@ function bescheinigungSchliessen() {
 async function bescheinigungAbschicken() {
   const r = B_ZEILE;
   const datei = B_DATEI;
+  const vorlage = gewaehlteVorlage();
   if (!r) return;
+  if (!vorlage) {
+    meldung("Bitte zuerst eine Mailvorlage auswählen.", true);
+    return;
+  }
   if (!datei) {
     meldung("Bitte zuerst die Bescheinigung (PDF) auswählen.", true);
     return;
@@ -284,7 +454,8 @@ async function bescheinigungAbschicken() {
   $("bSenden").disabled = true;
   meldung("Wird gesendet …");
   try {
-    const offen = (await bescheinigungSenden(EINSTELLUNGEN, r, datei)) || [];
+    const offen = (await bescheinigungSenden(EINSTELLUNGEN, r, datei, vorlageZuMail(vorlage))) || [];
+    vorlageMerken(vorlage.id);
     AUSWAHL.delete(r.personId);
     bescheinigungSchliessen();
     await laden();
@@ -295,7 +466,7 @@ async function bescheinigungAbschicken() {
   } catch (e) {
     meldung(`Nicht gesendet: ${e.message}`, true);
   } finally {
-    $("bSenden").disabled = false;
+    $("bSenden").disabled = VORLAGEN.vorlagen.length === 0;
   }
 }
 
@@ -327,6 +498,19 @@ function start() {
   $("btnBescheinigung").addEventListener("click", bescheinigungOeffnen);
   $("bAbbrechen").addEventListener("click", bescheinigungSchliessen);
   $("bSenden").addEventListener("click", bescheinigungAbschicken);
+  $("bVorlage").addEventListener("change", vorlageAnzeigen);
+  $("btnVorlagen").addEventListener("click", () => {
+    $("vorlagen").classList.toggle("hidden");
+    vorlagenLaden();
+  });
+  $("vSchliessen").addEventListener("click", () => $("vorlagen").classList.add("hidden"));
+  $("vNeu").addEventListener("click", () => vorlageBearbeiten(null));
+  $("vAbbrechen").addEventListener("click", () => $("vForm").classList.add("hidden"));
+  $("vSpeichern").addEventListener("click", vorlageFormSpeichern);
+  $("vVorname").addEventListener("click", vornameEinfuegen);
+  $("vText").addEventListener("input", formVorschau);
+  $("vOrdnerAnlegen").addEventListener("click", ordnerAnlegen);
+  $("vStandard").addEventListener("click", standardUebernehmen);
   $("bWaehlen").addEventListener("click", () => $("bDatei").click());
   $("bDatei").addEventListener("change", () => dateiSetzen($("bDatei").files[0] || null));
   const ablage = $("bAblage");
@@ -342,6 +526,7 @@ function start() {
     if (f) dateiSetzen(f);
   });
   laden();
+  vorlagenLaden();
 }
 
 start();

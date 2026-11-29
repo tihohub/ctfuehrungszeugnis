@@ -13,7 +13,34 @@
         <span id="version" class="version"></span>
         <span id="testHinweis" class="test-hinweis hidden">TEST-Gruppen</span>
         <button id="aktualisieren" type="button">Aktualisieren</button>
+        <button id="btnVorlagen" type="button" class="zweitrangig">Mailvorlagen</button>
       </header>
+
+      <section id="vorlagen" class="vorlagen hidden">
+        <h2>Mailvorlagen</h2>
+        <p id="vHinweis" class="klein hidden"></p>
+        <button id="vOrdnerAnlegen" type="button" class="hidden">Ordner „Mailvorlagen“ anlegen</button>
+        <button id="vStandard" type="button" class="hidden">Standardvorlage übernehmen</button>
+        <ul id="vListe" class="vliste"></ul>
+        <button id="vNeu" type="button" class="hidden">Neue Vorlage</button>
+        <div id="vForm" class="vform hidden">
+          <label>Name <input type="text" id="vName" /></label>
+          <label>Betreff <input type="text" id="vBetreff" /></label>
+          <label>
+            Text
+            <textarea id="vText" rows="14"></textarea>
+          </label>
+          <p class="klein">
+            Leerzeile = neuer Absatz · Zeile mit „- “ am Anfang = Aufzählung ·
+            <button id="vVorname" type="button" class="zweitrangig">Vorname einfügen</button>
+          </p>
+          <p class="klein">Vorschau (mit Beispiel-Vorname „Anna“):</p>
+          <div id="vVorschau" class="vorschau"></div>
+          <button id="vSpeichern" type="button">Speichern</button>
+          <button id="vAbbrechen" type="button" class="zweitrangig">Abbrechen</button>
+        </div>
+        <p><button id="vSchliessen" type="button" class="zweitrangig">Schließen</button></p>
+      </section>
 
       <p id="status" class="status">Daten werden geladen …</p>
       <p id="fehler" class="fehler hidden"></p>
@@ -56,6 +83,13 @@
             <span id="bDateiname" class="dateiname">noch keine Datei ausgewählt</span>
             <span class="klein">oder die Datei hierher ziehen</span>
           </div>
+          <label>
+            Mailvorlage
+            <select id="bVorlage"></select>
+          </label>
+          <p id="bKeineVorlage" class="fehler hidden">
+            Es gibt noch keine Mailvorlage. Bitte zuerst oben unter „Mailvorlagen“ eine anlegen.
+          </p>
           <p><b>Betreff:</b> <span id="bBetreff"></span></p>
           <div id="bVorschau" class="vorschau"></div>
           <p class="klein">
