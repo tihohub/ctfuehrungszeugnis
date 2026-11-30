@@ -26,6 +26,11 @@ body {
   margin-bottom: 12px;
 }
 
+/* Mailvorlagen und Jahreslauf rechtsbündig, abgesetzt von „Aktualisieren“ */
+#btnVorlagen {
+  margin-left: auto;
+}
+
 .kopf h1 {
   font-size: 20px;
   margin: 0;

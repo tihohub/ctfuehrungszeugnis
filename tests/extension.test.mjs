@@ -744,6 +744,10 @@ test("Mailvorlagen und Jahreslauf sind eigene Ansichten ohne Übersicht", async 
       ),
     );
   assert.deepEqual(await sichtbar(), { inhalt: true, vorlagen: false, jahreslauf: false, btnUebersicht: false });
+  // Die beiden Knöpfe stehen rechtsbündig mit dem Feld „Schritt 4“
+  const rechts = (sel) => page.locator(sel).evaluate((e) => e.getBoundingClientRect().right);
+  assert.ok(Math.abs((await rechts("#ctfz #btnJahreslauf")) - (await rechts("#ctfz .zaehler-feld:last-child"))) < 1);
+  assert.ok((await rechts("#ctfz #aktualisieren")) < (await rechts("#ctfz #btnVorlagen")) - 200);
 
   await page.click("#ctfz #btnJahreslauf");
   assert.deepEqual(await sichtbar(), { inhalt: false, vorlagen: false, jahreslauf: true, btnUebersicht: true });
