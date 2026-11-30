@@ -122,9 +122,11 @@ Die Extension läuft **in CT** (Kürzel `fuehrungszeugnis`, technischer Aufbau w
 Grundregel beim Weiterschieben: **zuerst** in die neue Stufe aufnehmen, **dann** aus den niedrigeren Stufen entfernen. Scheitert das Aufnehmen, ändert sich nichts. Scheitert nur das Entfernen, ist die Person trotzdem weitergeschoben; die Extension meldet es, und der tägliche Lauf räumt auf. Aus Stufe 1 wird nie entfernt, aus Stufe 5 nur im Jahreslauf (8.3).
 
 ### 8.3 Jahreslauf (Januar)
-1. Die Extension listet alle aus Stufe 5 mit *Jahr letztes FZ ≤ aktuelles Jahr − 5*. Das sind die Zeugnisse, die spätestens im laufenden Jahr ablaufen.
-2. Annette prüft die Liste und bestätigt.
-3. Die Personen werden aus Stufe 5 entfernt und landen automatisch in Stufe 2 („fällig“). Damit startet die normale Kette.
+1. Knopf **„Jahreslauf“**: Die Extension listet alle aus Stufe 5 (und Stufe 1) mit *Jahr letztes FZ ≤ aktuelles Jahr − 5*. Das sind die Zeugnisse, die spätestens im laufenden Jahr ablaufen. Sie sind vorausgewählt.
+2. Personen in Stufe 5 **ohne** eingetragenes Jahr stehen ebenfalls in der Liste, sind aber nicht vorausgewählt; Annette entscheidet einzeln.
+3. Der Jahreslauf ist jederzeit möglich; außerhalb von Januar zeigt die Extension einen Hinweis.
+4. Annette prüft die Liste und bestätigt (Rückfrage mit Namen). Die Extension liest den Stand in CT neu und entfernt nur Personen, die die Bedingung dann noch erfüllen.
+5. Die Personen werden aus Stufe 5 entfernt und landen automatisch in Stufe 2 („fällig“), spätestens beim nächsten täglichen Lauf; die Extension zeigt sie sofort als fällig. Damit startet die normale Kette. Das FZ-Jahr bleibt stehen, bis das neue Zeugnis eingesehen ist.
 
 ### 8.4 Übernahme der Altdaten (einmalig)
 - Quellen:

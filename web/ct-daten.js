@@ -3,7 +3,7 @@
 // Einzige Stelle mit Anfragen an CT. Die Extension läuft innerhalb von CT (Adresse /ccm/…)
 // und nutzt die Anmeldung des Nutzers in CT. Ein Login-Token ist nicht nötig.
 // Geändert werden nur: Aufnahme in die Stufen 3–5, Entfernen aus den Stufen 2–4 beim
-// Weiterschieben, das FZ-Personenfeld, der Mailversand mit Bescheinigung und die Mailvorlagen
+// Weiterschieben, Entfernen aus Stufe 5 im Jahreslauf, das FZ-Personenfeld, der Mailversand mit Bescheinigung und die Mailvorlagen
 // im Ordner „Mailvorlagen“ des Datenspeichers der Extension (siehe AGENTS.md).
 
 // ---- Anfragen an CT ----
@@ -370,6 +370,54 @@ async function inStufeAufnehmen(einstellungen, stufe, personId) {
 async function fzJahrSetzen(einstellungen, personId, jahr) {
   if (!Number.isInteger(jahr) || jahr < 1990 || jahr > 2100) throw new Error("ungültiges Jahr");
   return ctSchreiben("PATCH", `/persons/${personId}`, { [einstellungen.fzFeld]: jahr });
+}
+
+// ---- Jahreslauf (Januar) ----
+
+// Wer kommt in die Liste des Jahreslaufs? Personen aus „FZ erforderlich“, die in Stufe 5
+// („FZ eingesehen“) stehen und deren FZ spätestens in diesem Jahr abläuft oder bei denen kein
+// Jahr eingetragen ist. Vorausgewählt sind nur die mit ablaufendem FZ.
+function jahreslaufKandidat(r) {
+  return !!r && r.inStufe1 && r.stufenListe.includes(5) && (r.laeuftAb || r.ohneJahr);
+}
+
+function jahreslaufListe(zeilen) {
+  return zeilen
+    .filter(jahreslaufKandidat)
+    .map((r) => ({ ...r, vorausgewaehlt: r.laeuftAb }))
+    .sort((a, b) => (a.fzJahr ?? 9999) - (b.fzJahr ?? 9999) || a.name.localeCompare(b.name, "de"));
+}
+
+// Schutz: Aus Stufe 5 wird nur im Jahreslauf entfernt, und nur, wer die Bedingung erfüllt
+function jahreslaufGruppe(einstellungen, r) {
+  if (!jahreslaufKandidat(r))
+    throw new Error(`${r?.name || "Person"}: wird nicht aus „FZ eingesehen“ entfernt (FZ noch gültig)`);
+  const s = einstellungen.stufen.find((x) => x.nr === 5);
+  if (!s) throw new Error("Stufe 5 ist nicht eingestellt");
+  return s.gruppeId;
+}
+
+// Jahreslauf ausführen: Stand in CT neu lesen und die gewählten Personen aus Stufe 5
+// entfernen. Die Gruppenregel in CT nimmt sie danach in Stufe 2 („FZ fällig“) auf. Das FZ-Jahr
+// bleibt stehen. Ergebnis: entfernt (IDs), nicht mehr passend (Namen/IDs), Fehler.
+async function jahreslaufAusfuehren(einstellungen, personIds, heute) {
+  const { mitglieder, personen } = await ladeDaten(einstellungen);
+  const aktuell = new Map(aufbereiten(einstellungen, mitglieder, personen, heute).map((r) => [r.personId, r]));
+  const ergebnis = { entfernt: [], uebersprungen: [], fehler: [] };
+  for (const id of personIds) {
+    const r = aktuell.get(id);
+    if (!jahreslaufKandidat(r)) {
+      ergebnis.uebersprungen.push(r ? r.name : `Person ${id}`);
+      continue;
+    }
+    try {
+      await ctSchreiben("DELETE", `/groups/${jahreslaufGruppe(einstellungen, r)}/members/${id}`);
+      ergebnis.entfernt.push(id);
+    } catch (e) {
+      ergebnis.fehler.push(`${r.name}: ${e.message}`);
+    }
+  }
+  return ergebnis;
 }
 
 // ---- Datenaufbereitung (ohne Zugriff auf CT, automatisch getestet) ----

@@ -191,3 +191,32 @@ test("Schritt-Nummern: Stufe 2–5 heißen Schritt 1–4", () => {
   const { schrittNr } = new Function(code + "\nreturn { schrittNr };")();
   assert.deepEqual([1, 2, 3, 4, 5].map(schrittNr), [null, 1, 2, 3, 4]);
 });
+
+test("Jahreslauf: Liste, Vorauswahl und Schutz", () => {
+  const { jahreslaufListe, jahreslaufGruppe } = new Function(
+    code + "\nreturn { jahreslaufListe, jahreslaufGruppe };",
+  )();
+  // HEUTE ist 2027: FZ von 2022 läuft dieses Jahr ab, 2021 ist abgelaufen, 2023 noch gültig
+  const z = aufbereiten(
+    E,
+    {
+      1: [m(1, "x"), m(2, "x"), m(3, "x"), m(4, "x"), m(6, "x")],
+      4: [m(6, "2027-01-01")],
+      5: [m(1, "2022-01-01"), m(2, "2021-01-01"), m(3, "2023-01-01"), m(4, "2020-01-01"), m(5, "2020-01-01")],
+    },
+    [p(1, 2022), p(2, 2021), p(3, 2023), p(4, null), p(5, 2015), p(6, 2020)],
+    HEUTE,
+  );
+  const liste = jahreslaufListe(z);
+  // 3 noch gültig, 5 nicht in Stufe 1, 6 nicht in Stufe 5 → nicht in der Liste; ohne Jahr am Ende
+  assert.deepEqual(liste.map((r) => [r.personId, r.vorausgewaehlt]), [[2, true], [1, true], [4, false]]);
+  const nach = Object.fromEntries(z.map((r) => [r.personId, r]));
+  assert.equal(jahreslaufGruppe(E, nach[1]), 2404);
+  assert.equal(jahreslaufGruppe(E, nach[4]), 2404);
+  assert.throws(() => jahreslaufGruppe(E, nach[3]), /nicht aus „FZ eingesehen“ entfernt/);
+  assert.throws(() => jahreslaufGruppe(E, nach[5]), /nicht aus „FZ eingesehen“ entfernt/);
+  assert.throws(() => jahreslaufGruppe(E, nach[6]), /nicht aus „FZ eingesehen“ entfernt/);
+  assert.throws(() => jahreslaufGruppe(E, undefined), /nicht aus „FZ eingesehen“ entfernt/);
+  // Das allgemeine Entfernen aus Stufe 5 bleibt gesperrt
+  assert.throws(() => entfernGruppe(E, 5), /nicht entfernt/);
+});

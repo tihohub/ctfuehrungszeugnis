@@ -17,6 +17,7 @@ das Setzen des Personenfelds ab, bei David (4) das Entfernen aus einer Gruppe.
 Bescheinigung senden wie in CT (per Mitschnitt der CT-Oberfläche belegt): Anhang hochladen
 (POST /api/files/attachments/<Zahl>, Antwort mit Dateiname, ohne ID) und Mail senden
 (POST /?q=churchhome/ajax, func „sendEMailToPersonIds“, Antwort {status: "success"}).
+/_test/fzjahr?person=…&jahr=… ändert das FZ-Jahr einer Person (ohne jahr: leer).
 /_test/mails zeigt die gesendeten Mails, /_test/mailfehler lässt den nächsten Versand
 scheitern (wie CT mit {status: "error"}).
 
@@ -213,6 +214,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/_test/entfernensperre":
             ENTFERNEN_GESPERRT.add(int(qs["person"][0]))
             return self._send(200, {"ok": True})
+        if path == "/_test/fzjahr":  # FZ-Jahr einer Person für einen Test ändern (leer = keins)
+            vn, nn, _ = PERSONEN[int(qs["person"][0])]
+            jahr = qs.get("jahr", [""])[0]
+            PERSONEN[int(qs["person"][0])] = (vn, nn, int(jahr) if jahr else None)
+            return self._send(200, {"ok": True})
         if path == "/_test/mailfehler":
             STATUS["mailfehler"] = True
             return self._send(200, {"ok": True})
@@ -386,7 +392,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404, {"message": "Not found"})
         gid, pid = int(m.group(1)), int(m.group(2))
         stufe = next((s for s, g in STUFE_GRUPPE.items() if g == gid), None)
-        if stufe not in (2, 3, 4) or pid in ENTFERNEN_GESPERRT:
+        if stufe not in (2, 3, 4, 5) or pid in ENTFERNEN_GESPERRT:
             return self._send(403, {"message": "Forbidden to delete a group member"})
         MITGLIEDER[stufe] = [(p, s) for p, s in MITGLIEDER[stufe] if p != pid]
         self.send_response(204)

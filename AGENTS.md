@@ -60,14 +60,15 @@ Führungszeugnisse (FZ) für Mitarbeitende im Bereich Kinder, Jugend und Familie
   - die Mitgliedschaft in den konfigurierten FZ-Gruppen: **aufnehmen nur in Stufe 3–5**,
     **entfernen nur aus Stufe 2–4** (beim Weiterschieben: erst aufnehmen, dann aus den
     niedrigeren Stufen entfernen). Stufe 1 wird nie geändert; aus Stufe 5 wird nur im
-    Jahreslauf entfernt (eigene, noch zu besprechende Funktion),
+    Jahreslauf entfernt, und nur Personen aus Stufe 1, deren FZ spätestens im laufenden
+    Jahr abläuft oder die kein FZ-Jahr haben (Stand in CT wird vorher neu gelesen),
   - das Personenfeld „Jahr letztes Führungszeugnis“,
   - der Mailversand an Mitglieder der FZ-Gruppen, inkl. Hochladen der Bescheinigung als
     Mail-Anhang (wie beim Schreiben einer Mail in der CT-Oberfläche),
   - die Mailvorlagen: Einträge im Ordner „Mailvorlagen“ (Kürzel `mailvorlagen`) des
     Datenspeichers der Extension in CT; dazu einmalig das Anlegen dieses Ordners.
   Diese Grenzen sind zusätzlich im Code abgesichert (`schreibGruppe`, `entfernGruppe`,
-  `vorlagenPfad` in `web/ct-daten.js`). Jede weitere ändernde Funktion muss vorher mit dem Inhaber besprochen
+  `jahreslaufGruppe`, `vorlagenPfad` in `web/ct-daten.js`). Jede weitere ändernde Funktion muss vorher mit dem Inhaber besprochen
   werden.
 - Vor jeder Änderung fragt die Extension mit den Namen der betroffenen Personen nach.
 - Schreibende Anfragen schicken das CSRF-Token von CT (`/csrftoken`) mit.

@@ -641,3 +641,134 @@ test("Bescheinigung senden: zuletzt benutzte Vorlage ist vorausgewählt", async 
   await page.locator("#ctfz #bescheinigung:not(.hidden)").waitFor();
   assert.equal(await page.locator("#ctfz #bVorlage option:checked").textContent(), "Andere Vorlage");
 });
+
+// ---- Jahreslauf ----
+
+const jZeilen = (page) =>
+  page.locator("#ctfz #jTabelle tbody tr").evaluateAll((trs) =>
+    trs.map((tr) => [tr.dataset.jahreslauf, tr.querySelector(".wahl").checked, tr.innerText.split("\t").map((t) => t.trim()).filter(Boolean)]),
+  );
+
+test("Jahreslauf: Liste mit Vorauswahl, Rückfrage, Entfernen nur aus Stufe 5", async () => {
+  await fetch(CT + "/_test/reset");
+  const { page, errors } = await (async () => {
+    const o = await oeffnen();
+    await fetch(CT + "/_test/fzjahr?person=1"); // Anna ohne Jahr
+    await o.page.click("#ctfz #aktualisieren");
+    return o;
+  })();
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  await page.locator('#ctfz tr[data-person="1"]', { hasText: "–" }).waitFor();
+  const J = new Date().getFullYear();
+  await page.click("#ctfz #btnJahreslauf");
+  await page.locator("#ctfz #jahreslauf:not(.hidden)").waitFor();
+  // Hinweis außerhalb von Januar
+  assert.equal(await page.locator("#ctfz #jHinweisMonat").isVisible(), new Date().getMonth() !== 0);
+  // Ben (FZ läuft dieses Jahr ab) vorausgewählt, Anna (ohne Jahr) nicht; Ina (gültig) und
+  // Hans (nicht in „FZ erforderlich“) fehlen
+  assert.deepEqual(await jZeilen(page), [
+    ["2", true, ["Bald, Ben", String(J - 5), String(J)]],
+    ["1", false, ["Aktuell, Anna", "kein Jahr eingetragen", "–"]],
+  ]);
+  assert.equal(await page.locator("#ctfz #jAusfuehren").textContent(), "1 ausgewählte als fällig setzen");
+
+  let frage = "";
+  page.once("dialog", (d) => {
+    frage = d.message();
+    d.accept();
+  });
+  await page.click("#ctfz #jAusfuehren");
+  const m = page.locator("#ctfz #meldung:not(.hidden)", { hasText: /^Jahreslauf:/ });
+  await m.waitFor();
+  assert.match(frage, /aus „FZ eingesehen“ entfernen/);
+  assert.match(frage, /Bald, Ben \(\d{4}\)/);
+  assert.doesNotMatch(frage, /Anna/);
+  assert.equal(await m.textContent(), "Jahreslauf: 1 von 1 Personen sind jetzt fällig.");
+  assert.equal(await page.locator("#ctfz #jahreslauf").isVisible(), false);
+
+  const w = await schreibAnfragen();
+  assert.deepEqual(w.map((r) => [r.method, r.path]), [["DELETE", "/api/groups/2404/members/2"]]);
+  assert.equal(w[0].csrf, "csrf-test-token");
+  // Ben wird sofort als fällig angezeigt, das FZ-Jahr bleibt stehen
+  assert.match(await zeileVon(page, 2), new RegExp(`Schritt 1 · FZ fällig\\t.*${J - 5}`));
+  assert.deepEqual(errors, []);
+});
+
+test("Jahreslauf: Stand in CT wird vor dem Entfernen neu geprüft", async () => {
+  const { page, errors } = await oeffnen();
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  await page.click("#ctfz #btnJahreslauf");
+  await page.locator("#ctfz #jahreslauf:not(.hidden)").waitFor();
+  // Inzwischen wurde in CT ein neues FZ für Ben eingetragen
+  await fetch(CT + `/_test/fzjahr?person=2&jahr=${new Date().getFullYear()}`);
+  page.once("dialog", (d) => d.accept());
+  await page.click("#ctfz #jAusfuehren");
+  const m = page.locator("#ctfz #meldung.fehlerhaft:not(.hidden)", { hasText: /^Jahreslauf:/ });
+  await m.waitFor();
+  assert.equal(
+    await m.textContent(),
+    "Jahreslauf: 0 von 1 Personen sind jetzt fällig. Nicht geändert, weil der Stand in CT inzwischen anders ist: Bald, Ben.",
+  );
+  assert.deepEqual(await schreibAnfragen(), []);
+  assert.deepEqual(errors, []);
+});
+
+test("Jahreslauf: abbrechen ändert nichts; leere Liste wird erklärt", async () => {
+  const { page } = await oeffnen();
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  await page.click("#ctfz #btnJahreslauf");
+  page.once("dialog", (d) => d.dismiss());
+  await page.click("#ctfz #jAusfuehren");
+  await page.click("#ctfz #jSchliessen");
+  assert.deepEqual(await schreibAnfragen(), []);
+  // Ohne ablaufende FZ: Hinweis statt Liste, Knopf gesperrt
+  await page.click("#ctfz #btnJahreslauf");
+  await page.uncheck('#ctfz #jTabelle tr[data-jahreslauf="2"] .wahl');
+  assert.equal(await page.locator("#ctfz #jAusfuehren").isDisabled(), true);
+  await fetch(CT + `/_test/fzjahr?person=2&jahr=${new Date().getFullYear()}`);
+  await page.click("#ctfz #aktualisieren");
+  await page.locator("#ctfz #status.hidden").waitFor({ state: "attached" });
+  await page.click("#ctfz #btnJahreslauf");
+  await page.locator("#ctfz #jLeer:not(.hidden)").waitFor();
+  assert.equal(await page.locator("#ctfz #jTabelle").isVisible(), false);
+  assert.equal(await page.locator("#ctfz #jAusfuehren").isDisabled(), true);
+});
+
+test("Mailvorlagen und Jahreslauf sind eigene Ansichten ohne Übersicht", async () => {
+  const { page, errors } = await oeffnen();
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  const sichtbar = async () =>
+    Object.fromEntries(
+      await Promise.all(
+        ["inhalt", "vorlagen", "jahreslauf", "btnUebersicht"].map(async (id) => [id, await page.locator(`#ctfz #${id}`).isVisible()]),
+      ),
+    );
+  assert.deepEqual(await sichtbar(), { inhalt: true, vorlagen: false, jahreslauf: false, btnUebersicht: false });
+  // Die beiden Knöpfe stehen rechtsbündig mit dem Feld „Schritt 4“
+  const rechts = (sel) => page.locator(sel).evaluate((e) => e.getBoundingClientRect().right);
+  assert.ok(Math.abs((await rechts("#ctfz #btnJahreslauf")) - (await rechts("#ctfz .zaehler-feld:last-child"))) < 1);
+  assert.ok((await rechts("#ctfz #aktualisieren")) < (await rechts("#ctfz #btnVorlagen")) - 200);
+
+  await page.click("#ctfz #btnJahreslauf");
+  assert.deepEqual(await sichtbar(), { inhalt: false, vorlagen: false, jahreslauf: true, btnUebersicht: true });
+  // Ben steht nur einmal auf der Seite (in der Liste des Jahreslaufs)
+  assert.equal(await page.locator("#ctfz", { hasText: "Bald, Ben" }).locator("text=Bald, Ben").filter({ visible: true }).count(), 1);
+  await page.click("#ctfz #jSchliessen");
+  assert.deepEqual(await sichtbar(), { inhalt: true, vorlagen: false, jahreslauf: false, btnUebersicht: false });
+
+  await page.click("#ctfz #btnVorlagen");
+  assert.deepEqual(await sichtbar(), { inhalt: false, vorlagen: true, jahreslauf: false, btnUebersicht: true });
+  assert.equal(await page.locator("#ctfz #btnVorlagen.aktiv").count(), 1);
+  // direkt zur anderen Ansicht wechseln
+  await page.click("#ctfz #btnJahreslauf");
+  assert.deepEqual(await sichtbar(), { inhalt: false, vorlagen: false, jahreslauf: true, btnUebersicht: true });
+  await page.click("#ctfz #btnUebersicht");
+  assert.deepEqual(await sichtbar(), { inhalt: true, vorlagen: false, jahreslauf: false, btnUebersicht: false });
+
+  // „Aktualisieren“ führt aus einer Ansicht zurück zur Übersicht
+  await page.click("#ctfz #btnVorlagen");
+  await page.click("#ctfz #aktualisieren");
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  assert.deepEqual(await sichtbar(), { inhalt: true, vorlagen: false, jahreslauf: false, btnUebersicht: false });
+  assert.deepEqual(errors, []);
+});
