@@ -201,7 +201,8 @@ button:disabled {
   cursor: default;
 }
 
-.bescheinigung {
+.bescheinigung,
+.jahreslauf {
   margin: 8px 0;
   padding: 12px;
   border: 1px solid #0969da;
@@ -209,7 +210,8 @@ button:disabled {
   background: #ffffff;
 }
 
-.bescheinigung h2 {
+.bescheinigung h2,
+.jahreslauf h2 {
   font-size: 16px;
   margin: 0 0 8px;
 }

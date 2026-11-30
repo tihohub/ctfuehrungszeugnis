@@ -470,6 +470,75 @@ async function bescheinigungAbschicken() {
   }
 }
 
+// ---- Jahreslauf ----
+
+const J_AUSWAHL = new Set(); // im Jahreslauf ausgewählte Personen (IDs)
+
+function jahreslaufOeffnen() {
+  const liste = jahreslaufListe(ZEILEN);
+  J_AUSWAHL.clear();
+  for (const r of liste) if (r.vorausgewaehlt) J_AUSWAHL.add(r.personId);
+  $("jHinweisMonat").classList.toggle("hidden", new Date().getMonth() === 0);
+  const tbody = $("jTabelle").querySelector("tbody");
+  tbody.replaceChildren();
+  for (const r of liste) {
+    const wahl = el("input", { type: "checkbox", class: "wahl", title: "auswählen" });
+    wahl.checked = J_AUSWAHL.has(r.personId);
+    wahl.addEventListener("change", () => {
+      if (wahl.checked) J_AUSWAHL.add(r.personId);
+      else J_AUSWAHL.delete(r.personId);
+      jahreslaufKnopf();
+    });
+    tbody.append(
+      el(
+        "tr",
+        { "data-jahreslauf": String(r.personId) },
+        el("td", {}, wahl),
+        el("td", { text: r.name }),
+        el("td", { text: r.fzJahr ? String(r.fzJahr) : "kein Jahr eingetragen" }),
+        el("td", { text: r.gueltigBis ? String(r.gueltigBis) : "–" }),
+      ),
+    );
+  }
+  $("jLeer").classList.toggle("hidden", liste.length > 0);
+  $("jTabelle").classList.toggle("hidden", liste.length === 0);
+  jahreslaufKnopf();
+  $("jahreslauf").classList.remove("hidden");
+}
+
+function jahreslaufKnopf() {
+  $("jAusfuehren").disabled = J_AUSWAHL.size === 0;
+  $("jAusfuehren").textContent = `${J_AUSWAHL.size} ausgewählte als fällig setzen`;
+}
+
+async function jahreslaufStarten() {
+  const betroffen = jahreslaufListe(ZEILEN).filter((r) => J_AUSWAHL.has(r.personId));
+  if (!betroffen.length) return;
+  const namen = betroffen.slice(0, 15).map((r) => `• ${r.name} (${r.fzJahr || "kein Jahr"})`);
+  if (betroffen.length > 15) namen.push(`… und ${betroffen.length - 15} weitere`);
+  const frage =
+    "Diese Personen aus „FZ eingesehen“ entfernen? CT trägt sie danach automatisch in " +
+    "„FZ fällig“ ein.";
+  if (!confirm(`${frage}\n\n${namen.join("\n")}`)) return;
+  $("jAusfuehren").disabled = true;
+  meldung("Jahreslauf wird ausgeführt …");
+  let e;
+  try {
+    e = await jahreslaufAusfuehren(EINSTELLUNGEN, betroffen.map((r) => r.personId), heuteText());
+  } catch (err) {
+    meldung("Der Jahreslauf konnte nicht ausgeführt werden. " + err.message, true);
+    jahreslaufKnopf();
+    return;
+  }
+  $("jahreslauf").classList.add("hidden");
+  await laden();
+  let text = `Jahreslauf: ${e.entfernt.length} von ${betroffen.length} Personen sind jetzt fällig.`;
+  if (e.uebersprungen.length)
+    text += ` Nicht geändert, weil der Stand in CT inzwischen anders ist: ${e.uebersprungen.join(", ")}.`;
+  if (e.fehler.length) text += ` Fehler: ${e.fehler.join(" · ")}`;
+  meldung(text, e.fehler.length > 0 || e.uebersprungen.length > 0);
+}
+
 function start() {
   $("version").textContent = VERSION.startsWith("__") ? "Entwicklungsversion" : VERSION;
   $("testHinweis").classList.toggle("hidden", !EINSTELLUNGEN.test);
@@ -503,6 +572,12 @@ function start() {
     $("vorlagen").classList.toggle("hidden");
     vorlagenLaden();
   });
+  $("btnJahreslauf").addEventListener("click", () => {
+    meldung("");
+    jahreslaufOeffnen();
+  });
+  $("jSchliessen").addEventListener("click", () => $("jahreslauf").classList.add("hidden"));
+  $("jAusfuehren").addEventListener("click", jahreslaufStarten);
   $("vSchliessen").addEventListener("click", () => $("vorlagen").classList.add("hidden"));
   $("vNeu").addEventListener("click", () => vorlageBearbeiten(null));
   $("vAbbrechen").addEventListener("click", () => $("vForm").classList.add("hidden"));
