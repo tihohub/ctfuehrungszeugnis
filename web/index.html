@@ -15,8 +15,14 @@
         <button id="aktualisieren" type="button">Aktualisieren</button>
         <button id="btnVorlagen" type="button" class="zweitrangig">Mailvorlagen</button>
         <button id="btnJahreslauf" type="button" class="zweitrangig">Jahreslauf</button>
+        <button id="btnUebersicht" type="button" class="hidden">← Zurück zur Übersicht</button>
       </header>
 
+      <p id="status" class="status">Daten werden geladen …</p>
+      <p id="fehler" class="fehler hidden"></p>
+      <p id="meldung" class="meldung hidden"></p>
+
+      <!-- Eigene Ansicht „Mailvorlagen“ (ersetzt die Übersicht, solange sie offen ist) -->
       <section id="vorlagen" class="vorlagen hidden">
         <h2>Mailvorlagen</h2>
         <p id="vHinweis" class="klein hidden"></p>
@@ -40,11 +46,38 @@
           <button id="vSpeichern" type="button">Speichern</button>
           <button id="vAbbrechen" type="button" class="zweitrangig">Abbrechen</button>
         </div>
-        <p><button id="vSchliessen" type="button" class="zweitrangig">Schließen</button></p>
+        <p><button id="vSchliessen" type="button" class="zweitrangig">Zurück zur Übersicht</button></p>
       </section>
 
-      <p id="status" class="status">Daten werden geladen …</p>
-      <p id="fehler" class="fehler hidden"></p>
+      <!-- Eigene Ansicht „Jahreslauf“ (ersetzt die Übersicht, solange sie offen ist) -->
+      <section id="jahreslauf" class="jahreslauf hidden">
+        <h2>Jahreslauf</h2>
+        <p id="jHinweisMonat" class="fehler hidden">
+          Der Jahreslauf ist für Mitte Januar vorgesehen. Er lässt sich trotzdem ausführen.
+        </p>
+        <p class="klein">
+          Personen aus Schritt 4 („FZ eingesehen“), deren Führungszeugnis spätestens in diesem
+          Jahr abläuft, sind vorausgewählt. Personen ohne eingetragenes Jahr stehen ebenfalls in
+          der Liste, sind aber nicht vorausgewählt. Die ausgewählten Personen werden aus „FZ
+          eingesehen“ entfernt; CT trägt sie danach automatisch in „FZ fällig“ ein (spätestens
+          am nächsten Tag). Das eingetragene Jahr bleibt stehen.
+        </p>
+        <p id="jLeer" class="hidden">Zurzeit läuft bei niemandem in „FZ eingesehen“ das Führungszeugnis ab.</p>
+        <table id="jTabelle">
+          <thead>
+            <tr>
+              <th></th>
+              <th>Name</th>
+              <th>Jahr letztes FZ</th>
+              <th>gültig bis</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+        <button id="jAusfuehren" type="button">Ausgewählte als fällig setzen</button>
+        <button id="jSchliessen" type="button" class="zweitrangig">Zurück zur Übersicht</button>
+      </section>
+
 
       <section id="inhalt" class="hidden">
         <div id="zaehler" class="zaehler"></div>
@@ -100,34 +133,6 @@
           <button id="bSenden" type="button">Senden</button>
           <button id="bAbbrechen" type="button" class="zweitrangig">Abbrechen</button>
         </div>
-        <div id="jahreslauf" class="jahreslauf hidden">
-          <h2>Jahreslauf</h2>
-          <p id="jHinweisMonat" class="fehler hidden">
-            Der Jahreslauf ist für Mitte Januar vorgesehen. Er lässt sich trotzdem ausführen.
-          </p>
-          <p class="klein">
-            Personen aus Schritt 4 („FZ eingesehen“), deren Führungszeugnis spätestens in diesem
-            Jahr abläuft, sind vorausgewählt. Personen ohne eingetragenes Jahr stehen ebenfalls in
-            der Liste, sind aber nicht vorausgewählt. Die ausgewählten Personen werden aus „FZ
-            eingesehen“ entfernt; CT trägt sie danach automatisch in „FZ fällig“ ein (spätestens
-            am nächsten Tag). Das eingetragene Jahr bleibt stehen.
-          </p>
-          <p id="jLeer" class="hidden">Zurzeit läuft bei niemandem in „FZ eingesehen“ das Führungszeugnis ab.</p>
-          <table id="jTabelle">
-            <thead>
-              <tr>
-                <th></th>
-                <th>Name</th>
-                <th>Jahr letztes FZ</th>
-                <th>gültig bis</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-          <button id="jAusfuehren" type="button">Ausgewählte als fällig setzen</button>
-          <button id="jSchliessen" type="button" class="zweitrangig">Schließen</button>
-        </div>
-        <p id="meldung" class="meldung hidden"></p>
 
         <table id="tabelle">
           <thead>

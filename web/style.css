@@ -272,6 +272,11 @@ button.zweitrangig {
   color: #0969da;
 }
 
+/* Kopfzeile: Knopf der gerade geöffneten Ansicht (Mailvorlagen, Jahreslauf) */
+button.zweitrangig.aktiv {
+  background: #ddf4ff;
+}
+
 .vorlagen {
   margin: 8px 0 12px;
   padding: 12px;

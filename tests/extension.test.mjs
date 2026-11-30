@@ -733,3 +733,38 @@ test("Jahreslauf: abbrechen ändert nichts; leere Liste wird erklärt", async ()
   assert.equal(await page.locator("#ctfz #jTabelle").isVisible(), false);
   assert.equal(await page.locator("#ctfz #jAusfuehren").isDisabled(), true);
 });
+
+test("Mailvorlagen und Jahreslauf sind eigene Ansichten ohne Übersicht", async () => {
+  const { page, errors } = await oeffnen();
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  const sichtbar = async () =>
+    Object.fromEntries(
+      await Promise.all(
+        ["inhalt", "vorlagen", "jahreslauf", "btnUebersicht"].map(async (id) => [id, await page.locator(`#ctfz #${id}`).isVisible()]),
+      ),
+    );
+  assert.deepEqual(await sichtbar(), { inhalt: true, vorlagen: false, jahreslauf: false, btnUebersicht: false });
+
+  await page.click("#ctfz #btnJahreslauf");
+  assert.deepEqual(await sichtbar(), { inhalt: false, vorlagen: false, jahreslauf: true, btnUebersicht: true });
+  // Ben steht nur einmal auf der Seite (in der Liste des Jahreslaufs)
+  assert.equal(await page.locator("#ctfz", { hasText: "Bald, Ben" }).locator("text=Bald, Ben").filter({ visible: true }).count(), 1);
+  await page.click("#ctfz #jSchliessen");
+  assert.deepEqual(await sichtbar(), { inhalt: true, vorlagen: false, jahreslauf: false, btnUebersicht: false });
+
+  await page.click("#ctfz #btnVorlagen");
+  assert.deepEqual(await sichtbar(), { inhalt: false, vorlagen: true, jahreslauf: false, btnUebersicht: true });
+  assert.equal(await page.locator("#ctfz #btnVorlagen.aktiv").count(), 1);
+  // direkt zur anderen Ansicht wechseln
+  await page.click("#ctfz #btnJahreslauf");
+  assert.deepEqual(await sichtbar(), { inhalt: false, vorlagen: false, jahreslauf: true, btnUebersicht: true });
+  await page.click("#ctfz #btnUebersicht");
+  assert.deepEqual(await sichtbar(), { inhalt: true, vorlagen: false, jahreslauf: false, btnUebersicht: false });
+
+  // „Aktualisieren“ führt aus einer Ansicht zurück zur Übersicht
+  await page.click("#ctfz #btnVorlagen");
+  await page.click("#ctfz #aktualisieren");
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  assert.deepEqual(await sichtbar(), { inhalt: true, vorlagen: false, jahreslauf: false, btnUebersicht: false });
+  assert.deepEqual(errors, []);
+});

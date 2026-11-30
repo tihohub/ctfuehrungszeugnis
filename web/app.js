@@ -11,6 +11,20 @@ let VORLAGEN_GELADEN = Promise.resolve(); // läuft gerade ein Laden der Vorlage
 let V_BEARBEITET = null; // Vorlage, die gerade bearbeitet wird (null = neue)
 const VORLAGE_MERKEN = "ctfz-letzte-vorlage"; // zuletzt benutzte Vorlage (nur in diesem Browser)
 const AUSWAHL = new Set(); // ausgewählte Personen (IDs)
+let ANSICHT = "uebersicht"; // "uebersicht", "vorlagen" oder "jahreslauf"
+let GELADEN = false; // wurden die Daten der Übersicht schon geladen?
+
+// Mailvorlagen und Jahreslauf sind eigene Ansichten: Solange eine offen ist, ist die
+// Übersicht (Dashboard) ausgeblendet.
+function ansichtZeigen(name) {
+  ANSICHT = name;
+  $("inhalt").classList.toggle("hidden", name !== "uebersicht" || !GELADEN);
+  $("vorlagen").classList.toggle("hidden", name !== "vorlagen");
+  $("jahreslauf").classList.toggle("hidden", name !== "jahreslauf");
+  $("btnUebersicht").classList.toggle("hidden", name === "uebersicht");
+  $("btnVorlagen").classList.toggle("aktiv", name === "vorlagen");
+  $("btnJahreslauf").classList.toggle("aktiv", name === "jahreslauf");
+}
 
 function heuteText() {
   const d = new Date();
@@ -187,7 +201,8 @@ async function laden() {
     zeigeZaehler();
     zeigeTabelle();
     $("status").classList.add("hidden");
-    $("inhalt").classList.remove("hidden");
+    GELADEN = true;
+    ansichtZeigen(ANSICHT);
   } catch (e) {
     fehler("Die Daten konnten nicht geladen werden. " + e.message);
   }
@@ -503,7 +518,7 @@ function jahreslaufOeffnen() {
   $("jLeer").classList.toggle("hidden", liste.length > 0);
   $("jTabelle").classList.toggle("hidden", liste.length === 0);
   jahreslaufKnopf();
-  $("jahreslauf").classList.remove("hidden");
+  ansichtZeigen("jahreslauf");
 }
 
 function jahreslaufKnopf() {
@@ -530,7 +545,7 @@ async function jahreslaufStarten() {
     jahreslaufKnopf();
     return;
   }
-  $("jahreslauf").classList.add("hidden");
+  ansichtZeigen("uebersicht");
   await laden();
   let text = `Jahreslauf: ${e.entfernt.length} von ${betroffen.length} Personen sind jetzt fällig.`;
   if (e.uebersprungen.length)
@@ -560,8 +575,14 @@ function start() {
   });
   $("aktualisieren").addEventListener("click", () => {
     meldung("");
+    ansichtZeigen("uebersicht");
     laden();
   });
+  const zurUebersicht = () => {
+    meldung("");
+    ansichtZeigen("uebersicht");
+  };
+  $("btnUebersicht").addEventListener("click", zurUebersicht);
   $("btnGemeldet").addEventListener("click", gemeldet);
   $("btnEingesehen").addEventListener("click", eingesehen);
   $("btnBescheinigung").addEventListener("click", bescheinigungOeffnen);
@@ -569,16 +590,17 @@ function start() {
   $("bSenden").addEventListener("click", bescheinigungAbschicken);
   $("bVorlage").addEventListener("change", vorlageAnzeigen);
   $("btnVorlagen").addEventListener("click", () => {
-    $("vorlagen").classList.toggle("hidden");
+    meldung("");
+    ansichtZeigen("vorlagen");
     vorlagenLaden();
   });
   $("btnJahreslauf").addEventListener("click", () => {
     meldung("");
     jahreslaufOeffnen();
   });
-  $("jSchliessen").addEventListener("click", () => $("jahreslauf").classList.add("hidden"));
+  $("jSchliessen").addEventListener("click", zurUebersicht);
   $("jAusfuehren").addEventListener("click", jahreslaufStarten);
-  $("vSchliessen").addEventListener("click", () => $("vorlagen").classList.add("hidden"));
+  $("vSchliessen").addEventListener("click", zurUebersicht);
   $("vNeu").addEventListener("click", () => vorlageBearbeiten(null));
   $("vAbbrechen").addEventListener("click", () => $("vForm").classList.add("hidden"));
   $("vSpeichern").addEventListener("click", vorlageFormSpeichern);
