@@ -38,6 +38,8 @@ Jahr ab“ in jedem Jahr gleich ausfallen:
   7 Greta Doppelt   Stufe 3 und 4                 → Hinweis „mehrere Stufen“
   8 Hans Weg        Stufe 5, nicht in Stufe 1     → Hinweis; FZ vor 7 Jahren (abgelaufen)
   9 Ina Alt         Stufe 5, FZ vor 3 Jahren, zweistellig gespeichert (z. B. „23“)
+ 10 Jonas Nach      Stufe 4 seit 45 Tagen und Stufe 6 seit 3 Tagen (Routine: nachfassen)
+ 11 Lena Antrag     Stufe 4.1 (Kennung 41) seit 7 Tagen
 """
 import copy, json, os, re, sys
 from datetime import date, timedelta
@@ -50,7 +52,7 @@ EXT_DIR = os.environ.get("CTFZ_EXT_DIR")
 KUERZEL = "fuehrungszeugnis"
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css"}
 # Wie in web/einstellungen.js
-STUFE_GRUPPE = {1: 2392, 2: 2419, 3: 2398, 4: 2401, 5: 2404}
+STUFE_GRUPPE = {1: 2392, 2: 2419, 3: 2398, 4: 2401, 41: 2428, 6: 2425, 5: 2404}
 SEITENGROESSE = 3  # klein, damit das seitenweise Laden getestet wird
 CSRF = "csrf-test-token"
 FELD = "jahr_letztes_f_hrungszeugnis"
@@ -76,13 +78,17 @@ PERSONEN = {
     7: ("Greta", "Doppelt", None),
     8: ("Hans", "Weg", J - 7),
     9: ("Ina", "Alt", f"{(J - 3) % 100:02d}"),  # zweistellig gespeichert
+    10: ("Jonas", "Nach", None),
+    11: ("Lena", "Antrag", None),
 }
 # Stufe → [(Person, seit)]
 MITGLIEDER = {
-    1: [(p, tage_her(400)) for p in (1, 2, 3, 4, 5, 6, 7, 9)],
+    1: [(p, tage_her(400)) for p in (1, 2, 3, 4, 5, 6, 7, 9, 10, 11)],
     2: [(3, tage_her(2))],
     3: [(4, tage_her(30)), (7, tage_her(10))],
-    4: [(5, tage_her(5)), (7, tage_her(3))],
+    4: [(5, tage_her(5)), (7, tage_her(3)), (10, tage_her(45))],
+    41: [(11, tage_her(7))],
+    6: [(10, tage_her(3))],
     5: [(1, tage_her(300)), (2, tage_her(1500)), (8, tage_her(2000)), (9, tage_her(900))],
 }
 REQUESTS = []
@@ -357,7 +363,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404, {"message": "Not found"})
         gid, pid = int(m.group(1)), int(m.group(2))
         stufe = next((s for s, g in STUFE_GRUPPE.items() if g == gid), None)
-        if stufe not in (3, 4, 5):
+        if stufe not in (3, 4, 41, 5):
             return self._send(403, {"message": "Forbidden to add a group member"})
         if pid not in PERSONEN:
             return self._send(404, {"message": "Person not found"})
@@ -392,7 +398,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404, {"message": "Not found"})
         gid, pid = int(m.group(1)), int(m.group(2))
         stufe = next((s for s, g in STUFE_GRUPPE.items() if g == gid), None)
-        if stufe not in (2, 3, 4, 5) or pid in ENTFERNEN_GESPERRT:
+        if stufe not in (2, 3, 4, 41, 6, 5) or pid in ENTFERNEN_GESPERRT:
             return self._send(403, {"message": "Forbidden to delete a group member"})
         MITGLIEDER[stufe] = [(p, s) for p, s in MITGLIEDER[stufe] if p != pid]
         self.send_response(204)
