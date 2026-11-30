@@ -1,0 +1,6 @@
+{
+  "extraKnownMarketplaces": {
+    "ct-skills": { "source": { "source": "github", "repo": "tihohub/ct-skills" } }
+  },
+  "enabledPlugins": { "ct@ct-skills": true }
+}
