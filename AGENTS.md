@@ -24,6 +24,12 @@ Führungszeugnisse (FZ) für Mitarbeitende im Bereich Kinder, Jugend und Familie
 - Folgeänderungen, die bei der Umsetzung auffallen, nicht eigenmächtig mitändern,
   sondern als Vorschlag melden.
 
+### Gemeinsames CT-Wissen (ct-skills)
+- Allgemeines Wissen für CT-Projekte steht im Repo https://github.com/tihohub/ct-skills und
+  wird über `.claude/settings.json` als Plugin `ct` eingebunden.
+- Neue, allgemein nützliche Erkenntnisse kommen per Pull Request dorthin, mit Herkunft und
+  Datum und nur nach Go des Inhabers.
+
 ### Jede Änderung als Pull Request
 - Jeder Arbeitsschritt ist ein eigener, für sich funktionierender Pull Request
   gegen `main`.
