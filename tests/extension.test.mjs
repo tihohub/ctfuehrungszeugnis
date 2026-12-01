@@ -664,6 +664,15 @@ test("Jahreslauf: Liste mit Vorauswahl, Rückfrage, Entfernen nur aus Stufe 5", 
   await page.locator("#ctfz #jahreslauf:not(.hidden)").waitFor();
   // Hinweis außerhalb von Januar
   assert.equal(await page.locator("#ctfz #jHinweisMonat").isVisible(), new Date().getMonth() !== 0);
+  // Hinweis zur Altersgrenze mit dem Datum von heute vor 14 Jahren
+  const d = new Date();
+  const z = (n) => String(n).padStart(2, "0");
+  if (!(d.getMonth() === 1 && d.getDate() === 29))
+    assert.equal(
+      await page.locator("#ctfz #jStichtagDatum").textContent(),
+      `${z(d.getDate())}.${z(d.getMonth() + 1)}.${d.getFullYear() - 14}`,
+    );
+  assert.match(await page.locator("#ctfz #jStichtag").textContent(), /Regel der Gruppe „FZ erforderlich“/);
   // Ben (FZ läuft dieses Jahr ab) vorausgewählt, Anna (ohne Jahr) nicht; Ina (gültig) und
   // Hans (nicht in „FZ erforderlich“) fehlen
   assert.deepEqual(await jZeilen(page), [

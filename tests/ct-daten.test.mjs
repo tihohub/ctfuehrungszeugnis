@@ -220,3 +220,11 @@ test("Jahreslauf: Liste, Vorauswahl und Schutz", () => {
   // Das allgemeine Entfernen aus Stufe 5 bleibt gesperrt
   assert.throws(() => entfernGruppe(E, 5), /nicht entfernt/);
 });
+
+test("Altersgrenze: Stichtag ist heute vor 14 Jahren (29.02. → 28.02.)", () => {
+  const { stichtag14 } = new Function(code + "\nreturn { stichtag14 };")();
+  assert.equal(stichtag14("2027-01-18"), "18.01.2013");
+  assert.equal(stichtag14("2026-12-01"), "01.12.2012");
+  assert.equal(stichtag14("2028-02-29"), "28.02.2014");
+  assert.equal(stichtag14("2026-02-28"), "28.02.2012");
+});

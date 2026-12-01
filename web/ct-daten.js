@@ -388,6 +388,16 @@ function jahreslaufListe(zeilen) {
     .sort((a, b) => (a.fzJahr ?? 9999) - (b.fzJahr ?? 9999) || a.name.localeCompare(b.name, "de"));
 }
 
+// Altersgrenze: Stichtag für die Regel von Stufe 1 („Geburtstag ≤ Stichtag“) = heute vor
+// 14 Jahren. Wird im Jahreslauf angezeigt; das Datum stellt ein Admin in CT von Hand nach.
+// Gibt es den Tag in dem Jahr nicht (29.02.), gilt der Tag davor. Ergebnis: TT.MM.JJJJ
+function stichtag14(heute) {
+  const [j, m, t] = heute.split("-").map(Number);
+  const letzter = new Date(Date.UTC(j - 14, m, 0)).getUTCDate(); // letzter Tag des Monats
+  const z = (n) => String(n).padStart(2, "0");
+  return `${z(Math.min(t, letzter))}.${z(m)}.${j - 14}`;
+}
+
 // Schutz: Aus Stufe 5 wird nur im Jahreslauf entfernt, und nur, wer die Bedingung erfüllt
 function jahreslaufGruppe(einstellungen, r) {
   if (!jahreslaufKandidat(r))
