@@ -52,7 +52,7 @@ EXT_DIR = os.environ.get("CTFZ_EXT_DIR")
 KUERZEL = "fuehrungszeugnis"
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css"}
 # Wie in web/einstellungen.js
-STUFE_GRUPPE = {1: 2392, 2: 2419, 3: 2398, 4: 2401, 41: 2428, 6: 2425, 5: 2404}
+STUFE_GRUPPE = {1: 2392, 2: 2419, 3: 2398, 4: 2434, 41: 2428, 6: 2425, 5: 2431}
 SEITENGROESSE = 3  # klein, damit das seitenweise Laden getestet wird
 CSRF = "csrf-test-token"
 FELD = "jahr_letztes_f_hrungszeugnis"

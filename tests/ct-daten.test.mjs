@@ -128,14 +128,14 @@ test("Aktionen: wer kann gemeldet bzw. eingesehen werden", () => {
 
 test("Schutz: geschrieben wird nur in die Gruppen der Stufen 3–5", () => {
   assert.equal(schreibGruppe(E, 3), 2398);
-  assert.equal(schreibGruppe(E, 5), 2404);
+  assert.equal(schreibGruppe(E, 5), 2431);
   assert.throws(() => schreibGruppe(E, 1), /nicht geschrieben/);
   assert.throws(() => schreibGruppe(E, 2), /nicht geschrieben/);
 });
 
 test("Schutz: entfernt wird nur aus den Gruppen der Stufen 2–4", () => {
   assert.equal(entfernGruppe(E, 2), 2419);
-  assert.equal(entfernGruppe(E, 4), 2401);
+  assert.equal(entfernGruppe(E, 4), 2434);
   assert.throws(() => entfernGruppe(E, 1), /nicht entfernt/);
   assert.throws(() => entfernGruppe(E, 5), /nicht entfernt/);
 });
@@ -211,8 +211,8 @@ test("Jahreslauf: Liste, Vorauswahl und Schutz", () => {
   // 3 noch gültig, 5 nicht in Stufe 1, 6 nicht in Stufe 5 → nicht in der Liste; ohne Jahr am Ende
   assert.deepEqual(liste.map((r) => [r.personId, r.vorausgewaehlt]), [[2, true], [1, true], [4, false]]);
   const nach = Object.fromEntries(z.map((r) => [r.personId, r]));
-  assert.equal(jahreslaufGruppe(E, nach[1]), 2404);
-  assert.equal(jahreslaufGruppe(E, nach[4]), 2404);
+  assert.equal(jahreslaufGruppe(E, nach[1]), 2431);
+  assert.equal(jahreslaufGruppe(E, nach[4]), 2431);
   assert.throws(() => jahreslaufGruppe(E, nach[3]), /nicht aus „FZ eingesehen“ entfernt/);
   assert.throws(() => jahreslaufGruppe(E, nach[5]), /nicht aus „FZ eingesehen“ entfernt/);
   assert.throws(() => jahreslaufGruppe(E, nach[6]), /nicht aus „FZ eingesehen“ entfernt/);

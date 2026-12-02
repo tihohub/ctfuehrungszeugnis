@@ -188,10 +188,10 @@ Das Personenfeld „Jahr letztes FZ“ hat Sicherheitsstufe 3. Wer es per Extens
    | TEST 1 KJF FZ erforderlich | 2392 | dynamisch aus TEST 0 |
    | TEST 2 KJF FZ fällig | 2419 | dynamisch (ersetzt die archivierte Gruppe 2395, deren Regel falsch aufgebaut war) |
    | TEST 3 KJF FZ bei EC West gemeldet | 2398 | manuell, entfernt dynamisch |
-   | TEST 4 KJF FZ Bescheinigung an MA gesendet | 2401 | manuell, entfernt dynamisch |
+   | TEST 4 KJF FZ Bescheinigung an MA gesendet | 2434 | manuell, entfernt dynamisch (ersetzt 2401, am 02.12.2026 neu angelegt) |
    | TEST 4.1 FZ wurde beantragt | 2428 | manuell, entfernt dynamisch |
    | TEST 6 FZ nachfassen | 2425 | durch Routine in TEST 4, entfernt dynamisch |
-   | TEST 5 KJF FZ eingesehen | 2404 | manuell, entfernt dynamisch |
+   | TEST 5 KJF FZ eingesehen | 2431 | manuell, entfernt dynamisch (ersetzt 2404, am 02.12.2026 neu angelegt) |
 
    Die dynamischen Regeln entsprechen Abschnitt 5, nur mit TEST 0 statt 331.
 

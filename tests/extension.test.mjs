@@ -118,7 +118,7 @@ test("Übersicht: Zähler, Zeilen, Hinweise; nur lesende Anfragen", async () => 
     .evaluateAll((as) => as.map((a) => [a.getAttribute("href"), a.target, a.textContent]));
   assert.deepEqual(
     links,
-    [2392, 2419, 2398, 2401, 2428, 2425, 2404].map((id) => [`/groups/${id}`, "_blank", "Gruppe in CT öffnen"]),
+    [2392, 2419, 2398, 2434, 2428, 2425, 2431].map((id) => [`/groups/${id}`, "_blank", "Gruppe in CT öffnen"]),
   );
   // „alle anzeigen“ ist gewählt und hervorgehoben
   assert.deepEqual(
@@ -343,8 +343,8 @@ test("FZ eingesehen: Jahr setzen, Stufe 5; Fehler einzelner Personen werden geme
   assert.deepEqual(w, [
     `PATCH /api/persons/7 {"jahr_letztes_f_hrungszeugnis":${J - 1}}`,
     `PATCH /api/persons/5 {"jahr_letztes_f_hrungszeugnis":${J - 1}}`,
-    `PUT /api/groups/2404/members/5 {"groupMemberStatus":"active"}`,
-    `DELETE /api/groups/2401/members/5 null`,
+    `PUT /api/groups/2431/members/5 {"groupMemberStatus":"active"}`,
+    `DELETE /api/groups/2434/members/5 null`,
   ]);
   // Eva steht nur noch in Stufe 5 (kein Hinweis „mehrere Stufen“)
   assert.doesNotMatch(await zeileVon(page, 5), /mehreren Schritten/);
@@ -449,7 +449,7 @@ test("Bescheinigung senden: Anhang hochladen, Mail über CT, weiter nach Stufe 4
     [
       "POST /api/files/attachments/#",
       `POST ${MAILPFAD}`,
-      "PUT /api/groups/2401/members/4",
+      "PUT /api/groups/2434/members/4",
       "DELETE /api/groups/2398/members/4",
     ],
   );
@@ -693,7 +693,7 @@ test("Jahreslauf: Liste mit Vorauswahl, Rückfrage, Entfernen nur aus Stufe 5", 
   assert.equal(await page.locator("#ctfz #jahreslauf").isVisible(), false);
 
   const w = await schreibAnfragen();
-  assert.deepEqual(w.map((r) => [r.method, r.path]), [["DELETE", "/api/groups/2404/members/2"]]);
+  assert.deepEqual(w.map((r) => [r.method, r.path]), [["DELETE", "/api/groups/2431/members/2"]]);
   assert.equal(w[0].csrf, "csrf-test-token");
   // Ben wird sofort als fällig angezeigt, das FZ-Jahr bleibt stehen
   assert.match(await zeileVon(page, 2), new RegExp(`Schritt 1 · FZ fällig\\t.*${J - 5}`));
@@ -803,14 +803,14 @@ test("Antrag gestellt: aus Schritt 3 und 3b nach 3a, Entfernen aus 4 und 6", asy
   assert.equal(await m.textContent(), "2 von 2 Personen gespeichert.");
   const w = await schreibAnfragen();
   assert.deepEqual(w.map((r) => [r.method, r.path]).sort(), [
-    ["DELETE", "/api/groups/2401/members/10"],
-    ["DELETE", "/api/groups/2401/members/5"],
     ["DELETE", "/api/groups/2425/members/10"],
+    ["DELETE", "/api/groups/2434/members/10"],
+    ["DELETE", "/api/groups/2434/members/5"],
     ["PUT", "/api/groups/2428/members/10"],
     ["PUT", "/api/groups/2428/members/5"],
   ]);
   // erst aufnehmen, dann entfernen
-  assert.ok(w.findIndex((r) => r.path.endsWith("/2428/members/10")) < w.findIndex((r) => r.path.endsWith("/2401/members/10")));
+  assert.ok(w.findIndex((r) => r.path.endsWith("/2428/members/10")) < w.findIndex((r) => r.path.endsWith("/2434/members/10")));
   assert.match(await zeileVon(page, 10), /Schritt 3a · FZ wurde beantragt/);
   assert.match(await zeileVon(page, 5), /Schritt 3a · FZ wurde beantragt/);
   assert.deepEqual(errors, []);
@@ -828,7 +828,7 @@ test("FZ eingesehen aus Schritt 3a: Jahr setzen, nach 4, aus 4.1 entfernen", asy
   const w = await schreibAnfragen();
   assert.deepEqual(w.map((r) => [r.method, r.path]), [
     ["PATCH", "/api/persons/11"],
-    ["PUT", "/api/groups/2404/members/11"],
+    ["PUT", "/api/groups/2431/members/11"],
     ["DELETE", "/api/groups/2428/members/11"],
   ]);
   assert.match(await zeileVon(page, 11), new RegExp(`Schritt 4 · FZ eingesehen\\t.*\\t${J}\\t`));

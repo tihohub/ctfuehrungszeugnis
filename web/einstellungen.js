@@ -18,10 +18,10 @@ const EINSTELLUNGEN = {
     { nr: 1, schritt: null, rang: 1, name: "FZ erforderlich", gruppeId: 2392 },
     { nr: 2, schritt: "1", rang: 2, name: "FZ fällig", gruppeId: 2419 },
     { nr: 3, schritt: "2", rang: 3, name: "Bei EC West gemeldet", gruppeId: 2398 },
-    { nr: 4, schritt: "3", rang: 4, name: "Bescheinigung an MA gesendet", gruppeId: 2401 },
+    { nr: 4, schritt: "3", rang: 4, name: "Bescheinigung an MA gesendet", gruppeId: 2434 },
     { nr: 41, schritt: "3a", rang: 6, name: "FZ wurde beantragt", gruppeId: 2428 },
     { nr: 6, schritt: "3b", rang: 5, name: "FZ nachfassen", gruppeId: 2425 },
-    { nr: 5, schritt: "4", rang: 7, name: "FZ eingesehen", gruppeId: 2404 },
+    { nr: 5, schritt: "4", rang: 7, name: "FZ eingesehen", gruppeId: 2431 },
   ],
 
   // Personenfeld mit dem Jahr des letzten Führungszeugnisses
