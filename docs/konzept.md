@@ -49,7 +49,7 @@ Grundlage ist die Abstimmung mit Annette (Gemeindebüro) am 26.11.2026.
 | Ausscheiden | Wer aus „KJF aktuell“ ausscheidet, wird aus allen FZ-Gruppen entfernt. |
 | Datum | Gespeichert wird nur das **Jahr** im vorhandenen Personenfeld „Jahr letztes Führungszeugnis“. |
 | Jahreslauf | Einmal im Jahr an einem **Montag Mitte Januar**, zusammen mit dem Präventionstraining (mit Marius abgestimmt). Zeugnisse, die im laufenden Jahr ablaufen, werden vorgezogen. |
-| Altersgrenze 14 | Wird später geklärt. CT kennt keinen relativen Altersfilter, nur feste Stichtage (siehe 10). |
+| Altersgrenze 14 | Die Regel von Stufe 1 bekommt die Bedingung **„Geburtstag ≤ Stichtag“** (Tag des Jahreslaufs minus 14 Jahre). Ein Admin stellt den Stichtag einmal im Jahr beim Jahreslauf von Hand nach; die Extension zeigt das richtige Datum an. Wer unterjährig 14 wird, kommt erst mit dem nächsten Jahreslauf dazu (abgestimmt am 01.12.2026). CT kennt keinen relativen Altersfilter. |
 | Mailtext | **Ein** Text für alle, mit Hinweisen für RLP **und** Hessen sowie dem Hinweis, dass auch der EC West an die Erneuerung erinnert. |
 | Bescheinigung | Die Extension verschickt die Mail **mit dem passenden PDF**. Annette wählt das PDF aus. |
 
@@ -76,7 +76,7 @@ Alle neuen Gruppen bekommen das Präfix **„KJF FZ“**, damit sie neben „KJF
 
 | Stufe | Gruppe | Befüllung | Entfernung |
 |---|---|---|---|
-| 1 | **KJF FZ erforderlich** | dynamisch: Mitglied in 331 (Rollenauswahl wie bei 2249) | dynamisch: nicht mehr in 331 |
+| 1 | **KJF FZ erforderlich** | dynamisch: Mitglied in 331 (Rollenauswahl wie bei 2249) **und** Geburtstag ≤ Stichtag (siehe 3, Altersgrenze) | dynamisch: nicht mehr in 331 |
 | 2 | **KJF FZ fällig** | dynamisch: in Stufe 1 **und nicht** in Stufe 3, 4, 4.1, 5 oder 6 | dynamisch: sobald die Bedingung nicht mehr erfüllt ist |
 | 3 | **KJF FZ bei EC West gemeldet** | manuell (Annette bzw. Extension) | dynamisch: wenn in Stufe 4, 4.1, 5 oder 6 **oder** nicht mehr in Stufe 1 |
 | 4 | **KJF FZ Bescheinigung an MA gesendet** | manuell (Extension nach Mailversand) | dynamisch: wenn in Stufe 4.1 oder 5 **oder** nicht mehr in Stufe 1 |
@@ -137,8 +137,9 @@ Grundregel beim Weiterschieben: **zuerst** in die neue Stufe aufnehmen, **dann**
 1. Knopf **„Jahreslauf“**: Die Extension listet alle aus Stufe 5 (und Stufe 1) mit *Jahr letztes FZ ≤ aktuelles Jahr − 5*. Das sind die Zeugnisse, die spätestens im laufenden Jahr ablaufen. Sie sind vorausgewählt.
 2. Personen in Stufe 5 **ohne** eingetragenes Jahr stehen ebenfalls in der Liste, sind aber nicht vorausgewählt; Annette entscheidet einzeln.
 3. Der Jahreslauf ist jederzeit möglich; außerhalb von Januar zeigt die Extension einen Hinweis.
-4. Annette prüft die Liste und bestätigt (Rückfrage mit Namen). Die Extension liest den Stand in CT neu und entfernt nur Personen, die die Bedingung dann noch erfüllen.
-5. Die Personen werden aus Stufe 5 entfernt und landen automatisch in Stufe 2 („fällig“), spätestens beim nächsten täglichen Lauf; die Extension zeigt sie sofort als fällig. Damit startet die normale Kette. Das FZ-Jahr bleibt stehen, bis das neue Zeugnis eingesehen ist.
+4. **Altersgrenze:** Die Extension zeigt den neuen Stichtag (heute vor 14 Jahren). Ein Admin trägt ihn in CT in der Regel von Stufe 1 ein („Geburtstag ≤ Stichtag“). Wer dadurch neu dazukommt, landet automatisch in Stufe 2. Die Extension kann die Regel nicht lesen und deshalb nicht prüfen, ob sie angepasst ist.
+5. Annette prüft die Liste und bestätigt (Rückfrage mit Namen). Die Extension liest den Stand in CT neu und entfernt nur Personen, die die Bedingung dann noch erfüllen.
+6. Die Personen werden aus Stufe 5 entfernt und landen automatisch in Stufe 2 („fällig“), spätestens beim nächsten täglichen Lauf; die Extension zeigt sie sofort als fällig. Damit startet die normale Kette. Das FZ-Jahr bleibt stehen, bis das neue Zeugnis eingesehen ist.
 
 ### 8.4 Übernahme der Altdaten (einmalig)
 - Quellen:
@@ -173,7 +174,7 @@ Das Personenfeld „Jahr letztes FZ“ hat Sicherheitsstufe 3. Wer es per Extens
 
 ## 10. Offene Punkte
 
-1. **Altersgrenze 14:** CT kennt nur feste Stichtage, z. B. `Geburtstag ≤ 18.01.2013`. Möglichkeiten: das Stichdatum beim Jahreslauf anpassen (die Extension zeigt den richtigen Wert an) oder vorerst ohne Altersfilter arbeiten.
+1. ~~**Altersgrenze 14**~~ – entschieden (siehe 3 und 8.3).
 2. **Benachrichtigung an Annette:** Folgeaufgabe oder Leiterbenachrichtigung (siehe 7), testen.
 3. ~~**Erinnerungen**~~ – entschieden und getestet: alle 28 Tage, höchstens 2 Erinnerungen, danach „FZ nachfassen“ (Stufe 6); die Routine endet, sobald die Person Stufe 4 verlässt (03.12.2026).
 4. **Mailtexte** mit Annette formulieren: Bescheinigung, Erinnerung, Danke.

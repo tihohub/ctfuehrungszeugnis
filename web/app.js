@@ -503,6 +503,7 @@ function jahreslaufOeffnen() {
   J_AUSWAHL.clear();
   for (const r of liste) if (r.vorausgewaehlt) J_AUSWAHL.add(r.personId);
   $("jHinweisMonat").classList.toggle("hidden", new Date().getMonth() === 0);
+  $("jStichtagDatum").textContent = stichtag14(heuteText());
   const tbody = $("jTabelle").querySelector("tbody");
   tbody.replaceChildren();
   for (const r of liste) {

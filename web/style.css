@@ -72,6 +72,15 @@ button {
   padding: 8px 12px;
 }
 
+/* Hinweis mit Handlungsbedarf (z. B. Stichtag der Altersgrenze im Jahreslauf) */
+.hinweis {
+  color: #1f2328;
+  background: #ddf4ff;
+  border: 1px solid #54aeff;
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+
 /* Fünf gleich breite Schaltflächen, zusammen so breit wie die Tabelle */
 .zaehler {
   display: grid;
