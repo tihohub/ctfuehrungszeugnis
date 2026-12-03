@@ -93,7 +93,7 @@ test("Übersicht: Zähler, Zeilen, Hinweise; nur lesende Anfragen", async () => 
   const { page, errors } = await oeffnen();
   await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
   assert.equal(await page.locator("#ctfz #version").textContent(), "v0.1");
-  assert.equal(await page.locator("#ctfz #testHinweis").isVisible(), true);
+  assert.equal(await page.locator("#ctfz #testHinweis").isVisible(), false); // echte Gruppen
 
   const zaehler = await page
     .locator("#ctfz .zaehler-knopf")
