@@ -41,11 +41,11 @@ function datumDeutsch(iso) {
 // Anzeige „Schritt 1 · FZ fällig“ für Stufe 2 usw.
 function schrittName(stufe) {
   const s = EINSTELLUNGEN.stufen.find((x) => x.nr === stufe);
-  return s && stufe >= 2 ? `Schritt ${schrittNr(stufe)} · ${s.name}` : "–";
+  return s && s.schritt ? `Schritt ${s.schritt} · ${s.name}` : "–";
 }
 
 function schritteText(stufen) {
-  return stufen.map((nr) => `Schritt ${schrittNr(nr)}`).join(", ");
+  return stufen.map((nr) => `Schritt ${schrittNr(EINSTELLUNGEN, nr)}`).join(", ");
 }
 
 // Wechsel des angezeigten Schritts: Auswahl aufheben, damit keine Personen aus anderen
@@ -108,7 +108,7 @@ function zeigeZaehler() {
   const gruppe = (nr) => EINSTELLUNGEN.stufen.find((s) => s.nr === nr).gruppeId;
   knopf("alle", gruppe(1), "alle anzeigen", "FZ erforderlich", z.gesamt);
   for (const s of EINSTELLUNGEN.stufen)
-    if (s.nr > 1) knopf(String(s.nr), s.gruppeId, `Schritt ${schrittNr(s.nr)}:`, s.name, z[s.nr]);
+    if (s.nr > 1) knopf(String(s.nr), s.gruppeId, `Schritt ${s.schritt}:`, s.name, z[s.nr]);
 }
 
 function ausgewaehlteZeilen() {
@@ -120,6 +120,7 @@ function zeigeAuswahl() {
   $("auswahl").textContent = `${gewaehlt.length} ausgewählt`;
   $("btnGemeldet").disabled = !gewaehlt.some((r) => aktionMoeglich("gemeldet", r));
   $("btnEingesehen").disabled = !gewaehlt.some((r) => aktionMoeglich("eingesehen", r));
+  $("btnAntrag").disabled = !gewaehlt.some((r) => aktionMoeglich("antrag", r));
   $("btnBescheinigung").disabled = !(
     gewaehlt.length === 1 && aktionMoeglich("bescheinigung", gewaehlt[0])
   );
@@ -216,7 +217,7 @@ async function ausfuehren(aktion, frage, schritt) {
   if (betroffen.length > 10) namen.push(`… und ${betroffen.length - 10} weitere`);
   if (!confirm(`${frage}\n\n${namen.join("\n")}`)) return;
 
-  $("btnGemeldet").disabled = $("btnEingesehen").disabled = true;
+  $("btnGemeldet").disabled = $("btnEingesehen").disabled = $("btnAntrag").disabled = true;
   meldung("Wird gespeichert …");
   const fehlerListe = [];
   const hinweise = [];
@@ -244,6 +245,14 @@ function gemeldet() {
     "gemeldet",
     "Diese Personen als „bei EC West gemeldet“ eintragen (Schritt 2)?",
     (r) => weiterschieben(EINSTELLUNGEN, r, 3),
+  );
+}
+
+function antrag() {
+  return ausfuehren(
+    "antrag",
+    "Für diese Personen „Antrag gestellt“ eintragen (Schritt 3a)? Sie erhalten danach keine Erinnerungen mehr.",
+    (r) => weiterschieben(EINSTELLUNGEN, r, 41),
   );
 }
 
@@ -586,6 +595,7 @@ function start() {
   $("btnUebersicht").addEventListener("click", zurUebersicht);
   $("btnGemeldet").addEventListener("click", gemeldet);
   $("btnEingesehen").addEventListener("click", eingesehen);
+  $("btnAntrag").addEventListener("click", antrag);
   $("btnBescheinigung").addEventListener("click", bescheinigungOeffnen);
   $("bAbbrechen").addEventListener("click", bescheinigungSchliessen);
   $("bSenden").addEventListener("click", bescheinigungAbschicken);

@@ -57,9 +57,10 @@ Führungszeugnisse (FZ) für Mitarbeitende im Bereich Kinder, Jugend und Familie
 - Die Extension nutzt die bestehende CT-Sitzung des angemeldeten Nutzers. Login-Tokens
   werden weder benötigt noch gespeichert.
 - Geändert wird **nur**:
-  - die Mitgliedschaft in den konfigurierten FZ-Gruppen: **aufnehmen nur in Stufe 3–5**,
-    **entfernen nur aus Stufe 2–4** (beim Weiterschieben: erst aufnehmen, dann aus den
-    niedrigeren Stufen entfernen). Stufe 1 wird nie geändert; aus Stufe 5 wird nur im
+  - die Mitgliedschaft in den konfigurierten FZ-Gruppen: **aufnehmen nur in Stufe 3, 4, 4.1
+    und 5**, **entfernen nur aus Stufe 2, 3, 4, 4.1 und 6** (beim Weiterschieben: erst
+    aufnehmen, dann aus den Stufen mit niedrigerem Rang entfernen). In Stufe 6 („FZ
+    nachfassen“) nimmt nur die Routine in CT auf. Stufe 1 wird nie geändert; aus Stufe 5 wird nur im
     Jahreslauf entfernt, und nur Personen aus Stufe 1, deren FZ spätestens im laufenden
     Jahr abläuft oder die kein FZ-Jahr haben (Stand in CT wird vorher neu gelesen),
   - das Personenfeld „Jahr letztes Führungszeugnis“,

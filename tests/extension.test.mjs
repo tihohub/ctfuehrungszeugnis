@@ -99,10 +99,12 @@ test("Übersicht: Zähler, Zeilen, Hinweise; nur lesende Anfragen", async () => 
     .locator("#ctfz .zaehler-knopf")
     .evaluateAll((bs) => bs.map((b) => b.innerText.replace(/\s+/g, " ").trim()));
   assert.deepEqual(zaehler, [
-    "alle anzeigen FZ erforderlich 8",
+    "alle anzeigen FZ erforderlich 10",
     "Schritt 1: FZ fällig 2",
     "Schritt 2: Bei EC West gemeldet 1",
     "Schritt 3: Bescheinigung an MA gesendet 2",
+    "Schritt 3a: FZ wurde beantragt 1",
+    "Schritt 3b: FZ nachfassen 1",
     "Schritt 4: FZ eingesehen 4",
   ]);
   // Im Feld „FZ erforderlich“ steht wie bei den anderen Feldern der Name fett in der Mitte
@@ -116,7 +118,7 @@ test("Übersicht: Zähler, Zeilen, Hinweise; nur lesende Anfragen", async () => 
     .evaluateAll((as) => as.map((a) => [a.getAttribute("href"), a.target, a.textContent]));
   assert.deepEqual(
     links,
-    [2392, 2419, 2398, 2401, 2404].map((id) => [`/groups/${id}`, "_blank", "Gruppe in CT öffnen"]),
+    [2392, 2419, 2398, 2434, 2428, 2425, 2431].map((id) => [`/groups/${id}`, "_blank", "Gruppe in CT öffnen"]),
   );
   // „alle anzeigen“ ist gewählt und hervorgehoben
   assert.deepEqual(
@@ -136,7 +138,7 @@ test("Übersicht: Zähler, Zeilen, Hinweise; nur lesende Anfragen", async () => 
     /automatisch ermittelt/,
   );
 
-  assert.equal(await page.locator("#ctfz #anzahl").textContent(), "9 von 9 Personen");
+  assert.equal(await page.locator("#ctfz #anzahl").textContent(), "11 von 11 Personen");
   const text = (await zeilenText(page)).join("\n");
   assert.match(text, /Ohne, Felix\tSchritt 1 · FZ fällig\t.*Neu – CT trägt die Person bis morgen automatisch in die Gruppe „FZ fällig“ ein\. Nächster Schritt wie üblich: bei EC West melden\./);
   assert.match(text, /Wartet, David\tSchritt 2 · Bei EC West gemeldet\t.*\(30 Tage\).*wartet lange/);
@@ -145,6 +147,10 @@ test("Übersicht: Zähler, Zeilen, Hinweise; nur lesende Anfragen", async () => 
   const J = new Date().getFullYear();
   assert.match(text, new RegExp(`Alt, Ina\tSchritt 4 · FZ eingesehen\t.*\t${J - 3}\t${J + 2}`));
   assert.match(text, /Bald, Ben.*läuft dieses Jahr ab/);
+  // In „Bescheinigung gesendet“ und „nachfassen“: normal nach der Routine, kein Hinweis
+  assert.match(text, /Nach, Jonas\tSchritt 3b · FZ nachfassen\t[^\n]*$/m);
+  assert.doesNotMatch(text, /Nach, Jonas[^\n]*mehreren Schritten/);
+  assert.match(text, /Antrag, Lena\tSchritt 3a · FZ wurde beantragt/);
   // Name verlinkt auf die Person in CT
   assert.match(
     await page.locator('#ctfz tr[data-person="4"] a').getAttribute("href"),
@@ -176,7 +182,7 @@ test("Filter: Stufe, wartet lange, läuft ab, ohne Jahr, Suche, Zählerknopf", a
   await page.uncheck("#ctfz #filterWartet");
 
   await page.check("#ctfz #filterOhneJahr");
-  assert.deepEqual(await namen(), ["Doppelt, Greta", "Neu, Clara", "Ohne, Felix", "Post, Eva"]);
+  assert.deepEqual(await namen(), ["Antrag, Lena", "Doppelt, Greta", "Nach, Jonas", "Neu, Clara", "Ohne, Felix", "Post, Eva"]);
   await page.uncheck("#ctfz #filterOhneJahr");
 
   await page.fill("#ctfz #filterSuche", "eva");
@@ -194,7 +200,7 @@ test("Wechsel des Schritts hebt die Auswahl auf", async () => {
   const { page } = await oeffnen();
   await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
   await page.check("#ctfz #alleAuswaehlen");
-  assert.equal(await page.locator("#ctfz #auswahl").textContent(), "9 ausgewählt");
+  assert.equal(await page.locator("#ctfz #auswahl").textContent(), "11 ausgewählt");
   await page.click('#ctfz .zaehler-knopf[data-stufe="3"]');
   assert.equal(await page.locator("#ctfz #auswahl").textContent(), "0 ausgewählt");
   await page.check('#ctfz tr[data-person="4"] .wahl');
@@ -207,7 +213,7 @@ test("Aktionsleiste: Reihenfolge der Schritte", async () => {
   const { page } = await oeffnen();
   await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
   const knoepfe = await page.locator("#ctfz #aktionen button").evaluateAll((bs) => bs.map((b) => b.id));
-  assert.deepEqual(knoepfe, ["btnGemeldet", "btnBescheinigung", "btnEingesehen"]);
+  assert.deepEqual(knoepfe, ["btnGemeldet", "btnBescheinigung", "btnAntrag", "btnEingesehen"]);
 });
 
 test("ohne Anmeldung in CT: verständlicher Hinweis", async () => {
@@ -337,8 +343,8 @@ test("FZ eingesehen: Jahr setzen, Stufe 5; Fehler einzelner Personen werden geme
   assert.deepEqual(w, [
     `PATCH /api/persons/7 {"jahr_letztes_f_hrungszeugnis":${J - 1}}`,
     `PATCH /api/persons/5 {"jahr_letztes_f_hrungszeugnis":${J - 1}}`,
-    `PUT /api/groups/2404/members/5 {"groupMemberStatus":"active"}`,
-    `DELETE /api/groups/2401/members/5 null`,
+    `PUT /api/groups/2431/members/5 {"groupMemberStatus":"active"}`,
+    `DELETE /api/groups/2434/members/5 null`,
   ]);
   // Eva steht nur noch in Stufe 5 (kein Hinweis „mehrere Stufen“)
   assert.doesNotMatch(await zeileVon(page, 5), /mehreren Schritten/);
@@ -443,7 +449,7 @@ test("Bescheinigung senden: Anhang hochladen, Mail über CT, weiter nach Stufe 4
     [
       "POST /api/files/attachments/#",
       `POST ${MAILPFAD}`,
-      "PUT /api/groups/2401/members/4",
+      "PUT /api/groups/2434/members/4",
       "DELETE /api/groups/2398/members/4",
     ],
   );
@@ -696,7 +702,7 @@ test("Jahreslauf: Liste mit Vorauswahl, Rückfrage, Entfernen nur aus Stufe 5", 
   assert.equal(await page.locator("#ctfz #jahreslauf").isVisible(), false);
 
   const w = await schreibAnfragen();
-  assert.deepEqual(w.map((r) => [r.method, r.path]), [["DELETE", "/api/groups/2404/members/2"]]);
+  assert.deepEqual(w.map((r) => [r.method, r.path]), [["DELETE", "/api/groups/2431/members/2"]]);
   assert.equal(w[0].csrf, "csrf-test-token");
   // Ben wird sofort als fällig angezeigt, das FZ-Jahr bleibt stehen
   assert.match(await zeileVon(page, 2), new RegExp(`Schritt 1 · FZ fällig\\t.*${J - 5}`));
@@ -779,5 +785,61 @@ test("Mailvorlagen und Jahreslauf sind eigene Ansichten ohne Übersicht", async 
   await page.click("#ctfz #aktualisieren");
   await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
   assert.deepEqual(await sichtbar(), { inhalt: true, vorlagen: false, jahreslauf: false, btnUebersicht: false });
+  assert.deepEqual(errors, []);
+});
+
+// ---- Antrag gestellt (4.1) und nachfassen (6) ----
+
+test("Antrag gestellt: aus Schritt 3 und 3b nach 3a, Entfernen aus 4 und 6", async () => {
+  const { page, errors } = await oeffnen();
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  await waehle(page, 10); // Jonas: Schritt 3 + 3b
+  await waehle(page, 5); // Eva: Schritt 3
+  await waehle(page, 11); // Lena: schon Schritt 3a, wird nicht geändert
+  assert.equal(await page.locator("#ctfz #btnAntrag").isDisabled(), false);
+  let frage = "";
+  page.once("dialog", (d) => {
+    frage = d.message();
+    d.accept();
+  });
+  await page.click("#ctfz #btnAntrag");
+  const m = page.locator("#ctfz #meldung:not(.hidden)", { hasText: /Personen gespeichert/ });
+  await m.waitFor();
+  assert.match(frage, /„Antrag gestellt“.*Schritt 3a/);
+  assert.match(frage, /Nach, Jonas/);
+  assert.match(frage, /Post, Eva/);
+  assert.doesNotMatch(frage, /Antrag, Lena/);
+  assert.equal(await m.textContent(), "2 von 2 Personen gespeichert.");
+  const w = await schreibAnfragen();
+  assert.deepEqual(w.map((r) => [r.method, r.path]).sort(), [
+    ["DELETE", "/api/groups/2425/members/10"],
+    ["DELETE", "/api/groups/2434/members/10"],
+    ["DELETE", "/api/groups/2434/members/5"],
+    ["PUT", "/api/groups/2428/members/10"],
+    ["PUT", "/api/groups/2428/members/5"],
+  ]);
+  // erst aufnehmen, dann entfernen
+  assert.ok(w.findIndex((r) => r.path.endsWith("/2428/members/10")) < w.findIndex((r) => r.path.endsWith("/2434/members/10")));
+  assert.match(await zeileVon(page, 10), /Schritt 3a · FZ wurde beantragt/);
+  assert.match(await zeileVon(page, 5), /Schritt 3a · FZ wurde beantragt/);
+  assert.deepEqual(errors, []);
+});
+
+test("FZ eingesehen aus Schritt 3a: Jahr setzen, nach 4, aus 4.1 entfernen", async () => {
+  const { page, errors } = await oeffnen();
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  const J = new Date().getFullYear();
+  await waehle(page, 11); // Lena: Schritt 3a
+  assert.equal(await page.locator("#ctfz #btnAntrag").isDisabled(), true);
+  page.once("dialog", (d) => d.accept());
+  await page.click("#ctfz #btnEingesehen");
+  await page.locator("#ctfz #meldung:not(.hidden)", { hasText: /Personen gespeichert/ }).waitFor();
+  const w = await schreibAnfragen();
+  assert.deepEqual(w.map((r) => [r.method, r.path]), [
+    ["PATCH", "/api/persons/11"],
+    ["PUT", "/api/groups/2431/members/11"],
+    ["DELETE", "/api/groups/2428/members/11"],
+  ]);
+  assert.match(await zeileVon(page, 11), new RegExp(`Schritt 4 · FZ eingesehen\\t.*\\t${J}\\t`));
   assert.deepEqual(errors, []);
 });

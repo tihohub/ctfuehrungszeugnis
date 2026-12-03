@@ -7,14 +7,21 @@ const EINSTELLUNGEN = {
   // true, solange die TEST-Gruppen eingetragen sind (zeigt einen Hinweis in der Oberfläche)
   test: true,
 
-  // Stufe 1 ist der Gesamtbestand. Die Stufen 2–5 bilden den Prozessschritt ab; jede Person
-  // ist dort in genau einer Gruppe.
+  // Stufe 1 ist der Gesamtbestand. Die übrigen Stufen bilden den Prozessschritt ab; jede Person
+  // ist dort in genau einer Gruppe. Ausnahme: Nach der 2. Erinnerung nimmt die Routine in CT
+  // die Person zusätzlich in „FZ nachfassen“ (6) auf, ohne sie aus Stufe 4 zu entfernen.
+  //   nr      – feste Kennung der Stufe (41 = Gruppe „4.1“)
+  //   schritt – Bezeichnung in der Oberfläche („Schritt 3a“)
+  //   rang    – Fortschritt: Steht eine Person in mehreren Stufen, gilt die mit dem höchsten Rang
+  // Die Reihenfolge der Liste ist die Reihenfolge der Felder im Dashboard.
   stufen: [
-    { nr: 1, name: "FZ erforderlich", gruppeId: 2392 },
-    { nr: 2, name: "FZ fällig", gruppeId: 2419 },
-    { nr: 3, name: "Bei EC West gemeldet", gruppeId: 2398 },
-    { nr: 4, name: "Bescheinigung an MA gesendet", gruppeId: 2401 },
-    { nr: 5, name: "FZ eingesehen", gruppeId: 2404 },
+    { nr: 1, schritt: null, rang: 1, name: "FZ erforderlich", gruppeId: 2392 },
+    { nr: 2, schritt: "1", rang: 2, name: "FZ fällig", gruppeId: 2419 },
+    { nr: 3, schritt: "2", rang: 3, name: "Bei EC West gemeldet", gruppeId: 2398 },
+    { nr: 4, schritt: "3", rang: 4, name: "Bescheinigung an MA gesendet", gruppeId: 2434 },
+    { nr: 41, schritt: "3a", rang: 6, name: "FZ wurde beantragt", gruppeId: 2428 },
+    { nr: 6, schritt: "3b", rang: 5, name: "FZ nachfassen", gruppeId: 2425 },
+    { nr: 5, schritt: "4", rang: 7, name: "FZ eingesehen", gruppeId: 2431 },
   ],
 
   // Personenfeld mit dem Jahr des letzten Führungszeugnisses
@@ -24,7 +31,7 @@ const EINSTELLUNGEN = {
   gueltigJahre: 5,
 
   // Ab so vielen Tagen in Stufe 3 oder 4 gilt eine Person als „wartet lange“
-  warteTage: 21,
+  warteTage: 28,
 
   // Kürzel der Extension in CT (für den Datenspeicher der Extension)
   extensionKuerzel: "fuehrungszeugnis",

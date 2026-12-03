@@ -2,8 +2,8 @@
 //
 // Einzige Stelle mit Anfragen an CT. Die Extension läuft innerhalb von CT (Adresse /ccm/…)
 // und nutzt die Anmeldung des Nutzers in CT. Ein Login-Token ist nicht nötig.
-// Geändert werden nur: Aufnahme in die Stufen 3–5, Entfernen aus den Stufen 2–4 beim
-// Weiterschieben, Entfernen aus Stufe 5 im Jahreslauf, das FZ-Personenfeld, der Mailversand mit Bescheinigung und die Mailvorlagen
+// Geändert werden nur: Aufnahme in die Stufen 3, 4, 4.1 und 5, Entfernen aus den Stufen 2, 3, 4,
+// 4.1 und 6 beim Weiterschieben, Entfernen aus Stufe 5 im Jahreslauf, das FZ-Personenfeld, der Mailversand mit Bescheinigung und die Mailvorlagen
 // im Ordner „Mailvorlagen“ des Datenspeichers der Extension (siehe AGENTS.md).
 
 // ---- Anfragen an CT ----
@@ -318,37 +318,39 @@ function mailVorschau(vorlage, vorname) {
   return textZuHtml(vorlage.text).replaceAll("{{{person.firstName}}}", sicher);
 }
 
-// Schutz: Nur in die Gruppen der Stufen 3–5 darf geschrieben werden
+// Schutz: Nur in die Gruppen der Stufen 3, 4, 4.1 und 5 darf aufgenommen werden
+// (in Stufe 6 „FZ nachfassen“ nimmt nur die Routine in CT auf)
 function schreibGruppe(einstellungen, stufe) {
-  if (![3, 4, 5].includes(stufe)) throw new Error(`In Stufe ${stufe} wird nicht geschrieben`);
+  if (![3, 4, 41, 5].includes(stufe)) throw new Error(`In Stufe ${stufe} wird nicht geschrieben`);
   const s = einstellungen.stufen.find((x) => x.nr === stufe);
   if (!s) throw new Error(`Stufe ${stufe} ist nicht eingestellt`);
   return s.gruppeId;
 }
 
-// Schutz: Entfernt wird nur aus den Gruppen der Stufen 2–4 (beim Weiterschieben)
+// Schutz: Entfernt wird nur aus den Gruppen der Stufen 2, 3, 4, 4.1 und 6 (beim Weiterschieben)
 function entfernGruppe(einstellungen, stufe) {
-  if (![2, 3, 4].includes(stufe)) throw new Error(`Aus Stufe ${stufe} wird nicht entfernt`);
+  if (![2, 3, 4, 41, 6].includes(stufe)) throw new Error(`Aus Stufe ${stufe} wird nicht entfernt`);
   const s = einstellungen.stufen.find((x) => x.nr === stufe);
   if (!s) throw new Error(`Stufe ${stufe} ist nicht eingestellt`);
   return s.gruppeId;
 }
 
-// Person aus der Gruppe einer Stufe (2–4) entfernen
+// Person aus der Gruppe einer Stufe entfernen (siehe entfernGruppe)
 async function ausStufeEntfernen(einstellungen, stufe, personId) {
   const gid = entfernGruppe(einstellungen, stufe);
   return ctSchreiben("DELETE", `/groups/${gid}/members/${personId}`);
 }
 
-// Person in eine höhere Stufe schieben: zuerst aufnehmen, dann aus allen niedrigeren
-// Stufen 2–4 entfernen, in denen sie noch steht. Die Gruppenregeln in CT würden das sonst
+// Person in eine höhere Stufe schieben: zuerst aufnehmen, dann aus allen Stufen mit
+// niedrigerem Rang entfernen, in denen sie noch steht (außer Stufe 1). Die Gruppenregeln in CT würden das sonst
 // erst beim nächsten täglichen Lauf erledigen. Scheitert das Entfernen, ist die Person
 // trotzdem weitergeschoben; zurückgegeben werden die Stufen, aus denen sie nicht entfernt
 // werden konnte (der tägliche Lauf räumt sie auf).
 async function weiterschieben(einstellungen, zeile, ziel) {
   if (!zeile.stufenListe.includes(ziel)) await inStufeAufnehmen(einstellungen, ziel, zeile.personId);
   const offen = [];
-  for (const nr of zeile.stufenListe.filter((n) => n >= 2 && n < ziel)) {
+  const zielRang = rangVon(einstellungen, ziel);
+  for (const nr of zeile.stufenListe.filter((n) => n !== 1 && rangVon(einstellungen, n) < zielRang)) {
     try {
       await ausStufeEntfernen(einstellungen, nr, zeile.personId);
     } catch {
@@ -358,7 +360,7 @@ async function weiterschieben(einstellungen, zeile, ziel) {
   return offen;
 }
 
-// Person als aktives Mitglied in die Gruppe einer Stufe (3–5) aufnehmen
+// Person als aktives Mitglied in die Gruppe einer Stufe aufnehmen (siehe schreibGruppe)
 async function inStufeAufnehmen(einstellungen, stufe, personId) {
   const gid = schreibGruppe(einstellungen, stufe);
   return ctSchreiben("PUT", `/groups/${gid}/members/${personId}`, {
@@ -472,6 +474,7 @@ function aufbereiten(einstellungen, mitglieder, personen, heute) {
     }
     return zeilen.get(m.personId);
   };
+  const rang = (nr) => rangVon(einstellungen, nr);
 
   for (const s of einstellungen.stufen) {
     for (const m of mitglieder[s.nr] || []) {
@@ -485,12 +488,17 @@ function aufbereiten(einstellungen, mitglieder, personen, heute) {
 
   return [...zeilen.values()]
     .map((z) => {
-      z.stufen.sort((a, b) => a.nr - b.nr);
+      z.stufen.sort((a, b) => rang(a.nr) - rang(b.nr));
       const aktuell = z.stufen.length ? z.stufen[z.stufen.length - 1] : null;
       const hinweise = [];
       if (!z.inStufe1) hinweise.push("nicht in „FZ erforderlich“");
-      if (z.stufen.length > 1)
-        hinweise.push("in mehreren Schritten: " + z.stufen.map((s) => schrittNr(s.nr)).join(", "));
+      // „Bescheinigung gesendet“ + „nachfassen“ ist normal: Die Routine entfernt nicht aus Stufe 4
+      const nachfassen = z.stufen.some((s) => s.nr === 6);
+      const auffaellig = z.stufen.filter((s) => !(nachfassen && s.nr === 4));
+      if (auffaellig.length > 1)
+        hinweise.push(
+          "in mehreren Schritten: " + auffaellig.map((s) => schrittNr(einstellungen, s.nr)).join(", "),
+        );
       const tage = aktuell?.seit ? tageZwischen(aktuell.seit, heute) : null;
       const gueltigBis = z.fzJahr ? z.fzJahr + einstellungen.gueltigJahre : null;
       return {
@@ -521,7 +529,8 @@ function aufbereiten(einstellungen, mitglieder, personen, heute) {
     })
     .sort(
       (a, b) =>
-        (a.anzeigeStufe ?? 0) - (b.anzeigeStufe ?? 0) || a.name.localeCompare(b.name, "de"),
+        (a.anzeigeStufe ? rang(a.anzeigeStufe) : 0) - (b.anzeigeStufe ? rang(b.anzeigeStufe) : 0) ||
+        a.name.localeCompare(b.name, "de"),
     );
 }
 
@@ -533,9 +542,17 @@ function zaehlen(einstellungen, zeilen) {
   return z;
 }
 
-// In der Oberfläche heißen die Prozessstufen 2–5 „Schritt 1–4“ (Stufe 1 ist der Gesamtbestand)
-function schrittNr(stufe) {
-  return stufe >= 2 ? stufe - 1 : null;
+// In der Oberfläche heißen die Prozessstufen „Schritt 1“ bis „Schritt 4“, dazu „3a“ und „3b“
+// (Stufe 1 ist der Gesamtbestand und hat keinen Schritt)
+function schrittNr(einstellungen, stufe) {
+  return einstellungen.stufen.find((s) => s.nr === stufe)?.schritt ?? null;
+}
+
+// Rang einer Stufe (Fortschritt im Ablauf)
+function rangVon(einstellungen, stufe) {
+  const s = einstellungen.stufen.find((x) => x.nr === stufe);
+  if (!s) throw new Error(`Stufe ${stufe} ist nicht eingestellt`);
+  return s.rang;
 }
 
 // Filter der Übersicht anwenden
@@ -552,12 +569,13 @@ function filtern(zeilen, f) {
 }
 
 // Welche Aktion ist für eine Zeile möglich? Nur für Personen aus „FZ erforderlich“ und nur
-// in der Reihenfolge der Schritte: jede Aktion nur aus dem unmittelbar vorherigen Schritt.
+// in der Reihenfolge der Schritte: jede Aktion nur aus den Schritten unmittelbar davor.
 // (Ausnahmen wie ein ohne Bescheinigung vorgelegtes FZ werden direkt in CT erfasst.)
 function aktionMoeglich(aktion, r) {
   if (!r.inStufe1) return false;
   if (aktion === "gemeldet") return r.stufe === 2 || r.stufe === null; // Schritt 1
   if (aktion === "bescheinigung") return r.stufe === 3; // Schritt 2
-  if (aktion === "eingesehen") return r.stufe === 4; // Schritt 3
+  if (aktion === "antrag") return r.stufe === 4 || r.stufe === 6; // Schritt 3 oder 3b
+  if (aktion === "eingesehen") return [4, 41, 6].includes(r.stufe); // Schritt 3, 3a oder 3b
   return false;
 }
