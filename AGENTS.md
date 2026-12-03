@@ -84,16 +84,20 @@ Führungszeugnisse (FZ) für Mitarbeitende im Bereich Kinder, Jugend und Familie
 - Keine kostenpflichtigen Bestandteile.
 
 ## Zugriff auf CT während der Entwicklung
-- Die früheren TEST-Gruppen sind seit dem 03.12.2026 die endgültigen Gruppen „FZ Schritt 1
-  erforderlich“ bis „FZ Schritt 5 eingesehen“ (IDs in `web/einstellungen.js`). Ihre
-  automatische Mitgliedschaft steht bis zum Start auf „manuell“.
-- In diese Gruppen wird über den API-Benutzer nur nach ausdrücklichem Go des Inhabers für
-  eine **einzelne, benannte Aktion** geschrieben, und nur mit den Testnutzern (API-Benutzer
-  selbst als Testperson, danach aufräumen). Sobald echte Personen in den Gruppen stehen, wird
-  dort **gar nicht mehr** über den API-Benutzer geschrieben; getestet wird dann nur noch im
-  Schein-CT (`tests/`).
+- **Tests in CT laufen zuerst in der Testinstanz `stami-test.church.tools`** (seit 03.12.2026),
+  in der Regel mit vollen Rechten (Test-Admin). Dort dürfen Gruppen, Regeln, Routinen und
+  Testpersonen frei angelegt, geändert und gelöscht werden; Go des Inhabers für den jeweiligen
+  Test wie sonst auch. Die Gruppen-IDs der Testinstanz stehen nicht in `web/einstellungen.js`
+  (dort die der echten Instanz); wie ein Test-ZIP mit ihren IDs gebaut wird, wird vor dem ersten
+  Test besprochen.
+- **Echte Instanz `mainzer-stadtmission.church.tools`:** Die FZ-Gruppen „FZ Schritt 1
+  erforderlich“ bis „FZ Schritt 5 eingesehen“ (IDs in `web/einstellungen.js`, Obergruppe
+  „Verwaltung der Führungszeugnisse“) sind seit dem 03.12.2026 in Betrieb und enthalten echte
+  Personen. Dort wird über den API-Benutzer **nichts geschrieben**; getestet wird in der
+  Testinstanz und im Schein-CT (`tests/`).
 - Andere echte Gruppen und echte Personendaten werden nie verändert. Lesen ist erlaubt, von
-  echten Personen werden höchstens Anzahlen genannt, keine Namen.
+  echten Personen werden höchstens Anzahlen genannt, keine Namen (außer der Inhaber fragt
+  ausdrücklich danach).
 - Hat der API-Benutzer vorübergehend weitergehende Rechte (z. B. „Berechtigungen verwalten“),
   gilt das nicht als Erlaubnis zu schreiben; der Inhaber nimmt sie danach wieder zurück.
 
