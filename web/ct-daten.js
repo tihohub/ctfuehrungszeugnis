@@ -390,20 +390,10 @@ function jahreslaufListe(zeilen) {
     .sort((a, b) => (a.fzJahr ?? 9999) - (b.fzJahr ?? 9999) || a.name.localeCompare(b.name, "de"));
 }
 
-// Altersgrenze: Stichtag für die Regel von Stufe 1 („Geburtstag ≤ Stichtag“) = heute vor
-// 14 Jahren. Wird im Jahreslauf angezeigt; das Datum stellt ein Admin in CT von Hand nach.
-// Gibt es den Tag in dem Jahr nicht (29.02.), gilt der Tag davor. Ergebnis: TT.MM.JJJJ
-function stichtag14(heute) {
-  const [j, m, t] = heute.split("-").map(Number);
-  const letzter = new Date(Date.UTC(j - 14, m, 0)).getUTCDate(); // letzter Tag des Monats
-  const z = (n) => String(n).padStart(2, "0");
-  return `${z(Math.min(t, letzter))}.${z(m)}.${j - 14}`;
-}
-
 // Schutz: Aus Stufe 5 wird nur im Jahreslauf entfernt, und nur, wer die Bedingung erfüllt
 function jahreslaufGruppe(einstellungen, r) {
   if (!jahreslaufKandidat(r))
-    throw new Error(`${r?.name || "Person"}: wird nicht aus „FZ eingesehen“ entfernt (FZ noch gültig)`);
+    throw new Error(`${r?.name || "Person"}: wird nicht aus „Schritt 5 eingesehen“ entfernt (FZ noch gültig)`);
   const s = einstellungen.stufen.find((x) => x.nr === 5);
   if (!s) throw new Error("Stufe 5 ist nicht eingestellt");
   return s.gruppeId;
@@ -491,7 +481,7 @@ function aufbereiten(einstellungen, mitglieder, personen, heute) {
       z.stufen.sort((a, b) => rang(a.nr) - rang(b.nr));
       const aktuell = z.stufen.length ? z.stufen[z.stufen.length - 1] : null;
       const hinweise = [];
-      if (!z.inStufe1) hinweise.push("nicht in „FZ erforderlich“");
+      if (!z.inStufe1) hinweise.push("nicht in „Schritt 1 erforderlich“");
       // „Bescheinigung gesendet“ + „nachfassen“ ist normal: Die Routine entfernt nicht aus Stufe 4
       const nachfassen = z.stufen.some((s) => s.nr === 6);
       const auffaellig = z.stufen.filter((s) => !(nachfassen && s.nr === 4));
@@ -542,8 +532,8 @@ function zaehlen(einstellungen, zeilen) {
   return z;
 }
 
-// In der Oberfläche heißen die Prozessstufen „Schritt 1“ bis „Schritt 4“, dazu „3a“ und „3b“
-// (Stufe 1 ist der Gesamtbestand und hat keinen Schritt)
+// In der Oberfläche tragen die Stufen dieselbe Nummer wie im Gruppennamen in CT:
+// „Schritt 1“ (Gesamtbestand) bis „Schritt 5“, dazu „4.1“ und „4.2“
 function schrittNr(einstellungen, stufe) {
   return einstellungen.stufen.find((s) => s.nr === stufe)?.schritt ?? null;
 }

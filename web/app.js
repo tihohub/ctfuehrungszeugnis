@@ -38,7 +38,7 @@ function datumDeutsch(iso) {
   return `${t}.${m}.${j}`;
 }
 
-// Anzeige „Schritt 1 · FZ fällig“ für Stufe 2 usw.
+// Anzeige „Schritt 2 · fällig“ für Stufe 2 usw. (Nummer wie im Gruppennamen in CT)
 function schrittName(stufe) {
   const s = EINSTELLUNGEN.stufen.find((x) => x.nr === stufe);
   return s && s.schritt ? `Schritt ${s.schritt} · ${s.name}` : "–";
@@ -106,7 +106,7 @@ function zeigeZaehler() {
     box.append(el("div", { class: "zaehler-feld" }, b, link));
   };
   const gruppe = (nr) => EINSTELLUNGEN.stufen.find((s) => s.nr === nr).gruppeId;
-  knopf("alle", gruppe(1), "alle anzeigen", "FZ erforderlich", z.gesamt);
+  knopf("alle", gruppe(1), "Schritt 1: alle anzeigen", EINSTELLUNGEN.stufen[0].name, z.gesamt);
   for (const s of EINSTELLUNGEN.stufen)
     if (s.nr > 1) knopf(String(s.nr), s.gruppeId, `Schritt ${s.schritt}:`, s.name, z[s.nr]);
 }
@@ -150,7 +150,7 @@ function zeigeTabelle() {
     const merkmale = [...r.hinweise];
     if (r.wartetAufLauf)
       merkmale.push(
-        "Neu – CT trägt die Person bis morgen automatisch in die Gruppe „FZ fällig“ ein. " +
+        "Neu – CT trägt die Person bis morgen automatisch in „Schritt 2 fällig“ ein. " +
           "Nächster Schritt wie üblich: bei EC West melden.",
       );
     if (r.wartetLange) merkmale.unshift("wartet lange");
@@ -243,7 +243,7 @@ async function ausfuehren(aktion, frage, schritt) {
 function gemeldet() {
   return ausfuehren(
     "gemeldet",
-    "Diese Personen als „bei EC West gemeldet“ eintragen (Schritt 2)?",
+    "Diese Personen als „bei EC West gemeldet“ eintragen (Schritt 3)?",
     (r) => weiterschieben(EINSTELLUNGEN, r, 3),
   );
 }
@@ -251,7 +251,7 @@ function gemeldet() {
 function antrag() {
   return ausfuehren(
     "antrag",
-    "Für diese Personen „Antrag gestellt“ eintragen (Schritt 3a)? Sie erhalten danach keine Erinnerungen mehr.",
+    "Für diese Personen „Antrag gestellt“ eintragen (Schritt 4.1)? Sie erhalten danach keine Erinnerungen mehr.",
     (r) => weiterschieben(EINSTELLUNGEN, r, 41),
   );
 }
@@ -264,7 +264,7 @@ function eingesehen() {
   }
   return ausfuehren(
     "eingesehen",
-    `Für diese Personen „FZ eingesehen“ mit Jahr ${jahr} eintragen (Schritt 4)?`,
+    `Für diese Personen „FZ eingesehen“ mit Jahr ${jahr} eintragen (Schritt 5)?`,
     async (r) => {
       // Erst das Jahr, dann die Stufe: Scheitert das Jahr, bleibt die Stufe unverändert
       await fzJahrSetzen(EINSTELLUNGEN, r.personId, jahr);
@@ -503,7 +503,6 @@ function jahreslaufOeffnen() {
   J_AUSWAHL.clear();
   for (const r of liste) if (r.vorausgewaehlt) J_AUSWAHL.add(r.personId);
   $("jHinweisMonat").classList.toggle("hidden", new Date().getMonth() === 0);
-  $("jStichtagDatum").textContent = stichtag14(heuteText());
   const tbody = $("jTabelle").querySelector("tbody");
   tbody.replaceChildren();
   for (const r of liste) {
@@ -542,8 +541,8 @@ async function jahreslaufStarten() {
   const namen = betroffen.slice(0, 15).map((r) => `• ${r.name} (${r.fzJahr || "kein Jahr"})`);
   if (betroffen.length > 15) namen.push(`… und ${betroffen.length - 15} weitere`);
   const frage =
-    "Diese Personen aus „FZ eingesehen“ entfernen? CT trägt sie danach automatisch in " +
-    "„FZ fällig“ ein.";
+    "Diese Personen aus „Schritt 5 eingesehen“ entfernen? CT trägt sie danach automatisch in " +
+    "„Schritt 2 fällig“ ein.";
   if (!confirm(`${frage}\n\n${namen.join("\n")}`)) return;
   $("jAusfuehren").disabled = true;
   meldung("Jahreslauf wird ausgeführt …");
