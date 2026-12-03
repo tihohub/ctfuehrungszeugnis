@@ -87,9 +87,11 @@ Führungszeugnisse (FZ) für Mitarbeitende im Bereich Kinder, Jugend und Familie
 - **Tests in CT laufen zuerst in der Testinstanz `stami-test.church.tools`** (seit 03.12.2026),
   in der Regel mit vollen Rechten (Test-Admin). Dort dürfen Gruppen, Regeln, Routinen und
   Testpersonen frei angelegt, geändert und gelöscht werden; Go des Inhabers für den jeweiligen
-  Test wie sonst auch. Die Gruppen-IDs der Testinstanz stehen nicht in `web/einstellungen.js`
-  (dort die der echten Instanz); wie ein Test-ZIP mit ihren IDs gebaut wird, wird vor dem ersten
-  Test besprochen.
+  Test wie sonst auch. Die Gruppen-IDs der Testinstanz stehen in `web/einstellungen.js` unter
+  `TESTINSTANZ`; läuft die Extension dort, nimmt sie automatisch diese IDs und zeigt
+  „Testinstanz“. Dasselbe ZIP funktioniert also in beiden Instanzen. In der Testinstanz gibt es
+  die Gruppe „TEST KJF Mitarbeitende für FZ“ (Ersatz für 331) mit erfundenen Testpersonen
+  (Adressen `…@example.com`).
 - **Echte Instanz `mainzer-stadtmission.church.tools`:** Die FZ-Gruppen „FZ Schritt 1
   erforderlich“ bis „FZ Schritt 5 eingesehen“ (IDs in `web/einstellungen.js`, Obergruppe
   „Verwaltung der Führungszeugnisse“) sind seit dem 03.12.2026 in Betrieb und enthalten echte

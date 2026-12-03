@@ -255,3 +255,15 @@ test("Antrag gestellt (4.1) und nachfassen (6): Anzeige, Aktionen und Schutz", (
   assert.equal(entfernGruppe(E, 6), 2425);
   assert.throws(() => entfernGruppe(E, 1), /nicht entfernt/);
 });
+
+test("Testinstanz: dort gelten deren Gruppen-IDs und der Hinweis „Testinstanz“", () => {
+  const { fuerInstanz, TESTINSTANZ } = new Function(code + "\nreturn { fuerInstanz, TESTINSTANZ };")();
+  const kopie = () => JSON.parse(JSON.stringify(E));
+  const echt = fuerInstanz(kopie(), "mainzer-stadtmission.church.tools");
+  assert.equal(echt.test, false);
+  assert.deepEqual(echt.stufen.map((s) => s.gruppeId), [2392, 2419, 2398, 2434, 2428, 2425, 2431]);
+  const test = fuerInstanz(kopie(), "stami-test.church.tools");
+  assert.equal(test.test, true);
+  assert.deepEqual(test.stufen.map((s) => [s.nr, s.gruppeId]), [[1, 49], [2, 52], [3, 55], [4, 58], [41, 61], [6, 64], [5, 67]]);
+  assert.equal(TESTINSTANZ.host, "stami-test.church.tools");
+});

@@ -1,10 +1,11 @@
 // CT Führungszeugnis – Einstellungen
 //
-// Hier stehen die Gruppen der Prozesskette und weitere feste Werte. Zum Umschalten von den
-// TEST-Gruppen auf die echten Gruppen werden nur die Gruppen-IDs geändert.
+// Hier stehen die Gruppen der Prozesskette und weitere feste Werte. Die Gruppen-IDs unten sind
+// die der echten Instanz. Läuft die Extension in der Testinstanz, gelten automatisch deren IDs
+// (siehe TESTINSTANZ am Ende).
 
 const EINSTELLUNGEN = {
-  // true, solange die TEST-Gruppen eingetragen sind (zeigt einen Hinweis in der Oberfläche)
+  // true in der Testinstanz (zeigt dort den Hinweis „Testinstanz“ in der Oberfläche)
   test: false,
 
   // Stufe 1 ist der Gesamtbestand. Die übrigen Stufen bilden den Prozessschritt ab; jede Person
@@ -67,3 +68,18 @@ Danke und viele Grüße
   },
 
 };
+
+// Testinstanz stami-test.church.tools (aufgebaut am 03.12.2026): Gruppen-IDs je Stufe
+const TESTINSTANZ = {
+  host: "stami-test.church.tools",
+  gruppen: { 1: 49, 2: 52, 3: 55, 4: 58, 41: 61, 6: 64, 5: 67 },
+};
+
+// Passt die Einstellungen an die Instanz an, in der die Extension läuft
+function fuerInstanz(einstellungen, host) {
+  if (host !== TESTINSTANZ.host) return einstellungen;
+  einstellungen.test = true;
+  for (const s of einstellungen.stufen) s.gruppeId = TESTINSTANZ.gruppen[s.nr];
+  return einstellungen;
+}
+fuerInstanz(EINSTELLUNGEN, typeof location !== "undefined" ? location.hostname : "");

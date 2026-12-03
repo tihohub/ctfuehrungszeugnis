@@ -179,6 +179,13 @@ Das Personenfeld „Jahr letztes FZ“ hat Sicherheitsstufe 3. Wer es per Extens
 
 ## 11. Einführung und Test
 
+**Testinstanz `stami-test.church.tools`** (aufgebaut am 03.12.2026 über die Schnittstelle, wie die echte Instanz):
+- Personenfeld „Jahr letztes Führungszeugnis“ (Zahl, Sicherheitsstufe 3).
+- „Verwaltung der Führungszeugnisse“ mit den 7 Gruppen „FZ Schritt 1 erforderlich“ (49) bis „FZ Schritt 5 eingesehen“ (67); Regeln wie in der echten Instanz, Quelle für Schritt 1 ist „TEST KJF Mitarbeitende für FZ“ (46). Automatische Mitgliedschaft auf „manuell“: Regeln werden zum Testen von Hand ausgelöst.
+- Routinen: Erinnerungen in Schritt 4 (2× 28 Tage, danach Schritt 4.2), Danke-Mail in Schritt 5.
+- Testpersonen (erfunden, `…@example.com`): Anna (FZ 2024), Ben (FZ 2019), Clara (ohne FZ), David (13 Jahre), Emil (ohne Geburtsdatum), Fiona (seit gestern 14). Belegt: Schritt 1 enthält Anna, Ben, Clara und Fiona – David und Emil nicht (Altersregel).
+
+
 1. **Testgruppen anlegen** ✅ (26.11.2026). Die Routinen sind zunächst ausgeschaltet.
 
    | Gruppe | ID | Rolle im Test |
