@@ -255,24 +255,3 @@ test("Antrag gestellt (4.1) und nachfassen (6): Anzeige, Aktionen und Schutz", (
   assert.equal(entfernGruppe(E, 6), 2425);
   assert.throws(() => entfernGruppe(E, 1), /nicht entfernt/);
 });
-
-test("Altdaten: Jahr aus Bemerkung und Tags, Vorschlag, Kandidaten", () => {
-  const f = new Function(
-    code + "\nreturn { jahrAusText, jahrAusTags, altdatenVorschlag, altdatenKandidat, altdatenGueltig };",
-  )();
-  assert.equal(f.jahrAusText("FZ 03-2023"), 2023);
-  assert.equal(f.jahrAusText("FZ 2021, erneuert 02-2024"), 2024);
-  assert.equal(f.jahrAusText("ohne Jahr"), null);
-  assert.equal(f.jahrAusText(null), null);
-  assert.equal(f.jahrAusTags(["Führungszeugnis 19", "Führungszeugnis 23", "Anderes 25"], "Führungszeugnis "), 2023);
-  assert.equal(f.jahrAusTags(["Jugend"], "Führungszeugnis "), null);
-  const v = (feld, tag, bemerkung) => f.altdatenVorschlag(E, { feld, tag, bemerkung }, HEUTE);
-  assert.deepEqual(JSON.parse(JSON.stringify(v(2022, 2023, null))), { jahr: 2023, widerspruch: true, gueltig: true });
-  assert.deepEqual(JSON.parse(JSON.stringify(v(null, 2022, 2022))), { jahr: 2022, widerspruch: false, gueltig: false }); // 2027: läuft dieses Jahr ab
-  assert.deepEqual(JSON.parse(JSON.stringify(v(null, null, null))), { jahr: null, widerspruch: false, gueltig: false });
-  assert.equal(f.altdatenGueltig(E, 2023, HEUTE), true);
-  assert.equal(f.altdatenKandidat({ inStufe1: true, stufe: null }), true);
-  assert.equal(f.altdatenKandidat({ inStufe1: true, stufe: 2 }), true);
-  assert.equal(f.altdatenKandidat({ inStufe1: true, stufe: 3 }), false);
-  assert.equal(f.altdatenKandidat({ inStufe1: false, stufe: 2 }), false);
-});

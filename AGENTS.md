@@ -62,10 +62,7 @@ Führungszeugnisse (FZ) für Mitarbeitende im Bereich Kinder, Jugend und Familie
     aufnehmen, dann aus den Stufen mit niedrigerem Rang entfernen). In Stufe 6 (Schritt 4.2
     „nachfassen“) nimmt nur die Routine in CT auf. Stufe 1 wird nie geändert; aus Stufe 5 wird nur im
     Jahreslauf entfernt, und nur Personen aus Stufe 1, deren FZ spätestens im laufenden
-    Jahr abläuft oder die kein FZ-Jahr haben (Stand in CT wird vorher neu gelesen).
-    Bei der einmaligen Übernahme der Altdaten darf eine Person zusätzlich direkt von Stufe 2
-    (bzw. nur Stufe 1) nach Stufe 5 kommen, aber nur mit einem Jahr, mit dem das FZ noch
-    gültig ist (`altdatenUebernehmen`),
+    Jahr abläuft oder die kein FZ-Jahr haben (Stand in CT wird vorher neu gelesen),
   - das Personenfeld „Jahr letztes Führungszeugnis“,
   - der Mailversand an Mitglieder der FZ-Gruppen, inkl. Hochladen der Bescheinigung als
     Mail-Anhang (wie beim Schreiben einer Mail in der CT-Oberfläche),

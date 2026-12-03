@@ -91,11 +91,6 @@ MITGLIEDER = {
     6: [(10, tage_her(3))],
     5: [(1, tage_her(300)), (2, tage_her(1500)), (8, tage_her(2000)), (9, tage_her(900))],
 }
-# Bisherige Gruppe „Mitarbeiter mit Führungszeugnis“ (Altdaten): Person → Bemerkung
-ALT_GRUPPE = 2308
-ALT_BEMERKUNG = {3: "FZ 03-2024", 1: "FZ 2021"}
-# Tags je Person (Altdaten): „Führungszeugnis 23“ = 2023
-TAGS = {3: ["Führungszeugnis 23", "Jugendmitarbeiter"], 6: ["Führungszeugnis 19"], 1: ["Führungszeugnis 25"]}
 REQUESTS = []
 ANHAENGE = {}  # Dateiname → Originalname
 MAILS = []
@@ -250,16 +245,9 @@ class Handler(BaseHTTPRequestHandler):
         if m:
             gid = int(m.group(1))
             stufe = next((s for s, g in STUFE_GRUPPE.items() if g == gid), None)
-            if gid == ALT_GRUPPE:
-                daten = [dict(mitglied(p, "2020-01-01", gid), comment=c) for p, c in ALT_BEMERKUNG.items()]
-                return self._send(200, seite(daten, qs))
             if stufe is None:
                 return self._send(404, {"message": "Not found"})
             return self._send(200, seite([mitglied(p, s, gid) for p, s in MITGLIEDER[stufe]], qs))
-        m = re.fullmatch(r"/api/tags/person/(\d+)", path)
-        if m:
-            namen = TAGS.get(int(m.group(1)), [])
-            return self._send(200, {"data": [{"id": i + 1, "name": n} for i, n in enumerate(namen)]})
         if self._speicher("GET", path, None):
             return
         if path == "/api/persons":

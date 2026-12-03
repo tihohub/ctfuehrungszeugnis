@@ -15,7 +15,6 @@
         <button id="aktualisieren" type="button">Aktualisieren</button>
         <button id="btnVorlagen" type="button" class="zweitrangig">Mailvorlagen</button>
         <button id="btnJahreslauf" type="button" class="zweitrangig">Jahreslauf</button>
-        <button id="btnAltdaten" type="button" class="zweitrangig">Altdaten</button>
         <button id="btnUebersicht" type="button" class="hidden">← Zurück zur Übersicht</button>
       </header>
 
@@ -48,41 +47,6 @@
           <button id="vAbbrechen" type="button" class="zweitrangig">Abbrechen</button>
         </div>
         <p><button id="vSchliessen" type="button" class="zweitrangig">Zurück zur Übersicht</button></p>
-      </section>
-
-      <!-- Eigene Ansicht „Altdaten übernehmen“ (einmalig beim Start) -->
-      <section id="altdaten" class="jahreslauf hidden">
-        <h2>Altdaten übernehmen</h2>
-        <p class="fehler">
-          Vorher in CT die Routine „Danke-Mail“ in „FZ Schritt 5 eingesehen“ ausschalten. Sonst
-          bekommen alle übernommenen Personen auf einmal eine Mail.
-        </p>
-        <p class="klein">
-          Für Personen aus Schritt 1, die noch nicht weiter als „fällig“ sind, schlägt die Extension
-          das neueste Jahr des letzten Führungszeugnisses vor: aus dem Personenfeld, den Tags
-          „Führungszeugnis 23“ usw. und der Bemerkung in der Gruppe „<span id="aGruppe"></span>“.
-          Das Jahr lässt sich vor dem Übernehmen ändern. Beim Übernehmen wird das Jahr eingetragen;
-          ist das Führungszeugnis noch gültig, kommt die Person nach Schritt 5 „eingesehen“,
-          sonst bleibt sie in Schritt 2 „fällig“.
-        </p>
-        <p id="aStatus" class="status">Altdaten werden gelesen …</p>
-        <p id="aLeer" class="hidden">Es gibt keine Personen, für die Altdaten übernommen werden können.</p>
-        <table id="aTabelle" class="hidden">
-          <thead>
-            <tr>
-              <th></th>
-              <th>Name</th>
-              <th>Personenfeld</th>
-              <th>Tag</th>
-              <th>Bemerkung</th>
-              <th>Jahr übernehmen</th>
-              <th>Ergebnis</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-        <button id="aAusfuehren" type="button">Ausgewählte übernehmen</button>
-        <button id="aSchliessen" type="button" class="zweitrangig">Zurück zur Übersicht</button>
       </section>
 
       <!-- Eigene Ansicht „Jahreslauf“ (ersetzt die Übersicht, solange sie offen ist) -->

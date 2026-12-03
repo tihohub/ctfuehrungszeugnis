@@ -752,7 +752,7 @@ test("Mailvorlagen und Jahreslauf sind eigene Ansichten ohne Übersicht", async 
   assert.deepEqual(await sichtbar(), { inhalt: true, vorlagen: false, jahreslauf: false, btnUebersicht: false });
   // Die beiden Knöpfe stehen rechtsbündig mit dem Feld „Schritt 4“
   const rechts = (sel) => page.locator(sel).evaluate((e) => e.getBoundingClientRect().right);
-  assert.ok(Math.abs((await rechts("#ctfz #btnAltdaten")) - (await rechts("#ctfz .zaehler-feld:last-child"))) < 1);
+  assert.ok(Math.abs((await rechts("#ctfz #btnJahreslauf")) - (await rechts("#ctfz .zaehler-feld:last-child"))) < 1);
   assert.ok((await rechts("#ctfz #aktualisieren")) < (await rechts("#ctfz #btnVorlagen")) - 200);
 
   await page.click("#ctfz #btnJahreslauf");
@@ -833,88 +833,4 @@ test("FZ eingesehen aus Schritt 3a: Jahr setzen, nach 4, aus 4.1 entfernen", asy
   ]);
   assert.match(await zeileVon(page, 11), new RegExp(`Schritt 5 · eingesehen\\t.*\\t${J}\\t`));
   assert.deepEqual(errors, []);
-});
-
-// ---- Übernahme der Altdaten ----
-
-test("Altdaten: Vorschlag aus Feld, Tags und Bemerkung; gültige nach Schritt 5, abgelaufene nur Jahr", async () => {
-  const { page, errors } = await oeffnen();
-  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
-  await page.click("#ctfz #btnAltdaten");
-  await page.locator("#ctfz #aTabelle:not(.hidden)").waitFor();
-  assert.equal(await page.locator("#ctfz #inhalt").isVisible(), false);
-  assert.equal(await page.locator("#ctfz #aGruppe").textContent(), "Mitarbeiter mit Führungszeugnis");
-  const zeilen = await page.locator("#ctfz #aTabelle tbody tr").evaluateAll((trs) =>
-    trs.map((tr) => [
-      tr.dataset.altdaten,
-      tr.querySelector(".wahl").checked,
-      tr.querySelector("input.jahr").value,
-      [...tr.cells].map((c) => c.innerText.trim()).filter(Boolean),
-    ]),
-  );
-  // Kandidaten: nur Personen in Schritt 1/2 (Clara fällig, Felix nur Schritt 1)
-  const clara = zeilen.find((z) => z[0] === "3");
-  const felix = zeilen.find((z) => z[0] === "6");
-  assert.equal(zeilen.length, 2);
-  // Clara: Tag 23, Bemerkung „FZ 03-2024“ → 2024, Quellen uneinig
-  assert.equal(clara[1], true);
-  assert.equal(clara[2], "2024");
-  assert.match(clara[3].join("|"), /Neu, Clara \(Quellen uneinig\)\|–\|2023\|2024\|/);
-  // Felix: nur Tag 19 → abgelaufen, trotzdem vorausgewählt (Jahr wird eingetragen)
-  assert.equal(felix[1], true);
-  assert.equal(felix[2], "2019");
-  assert.match(felix[3].join("|"), /abgelaufen – Jahr eintragen, bleibt fällig/);
-  assert.equal(await page.locator("#ctfz #aAusfuehren").textContent(), "2 ausgewählte übernehmen");
-
-  let frage = "";
-  page.once("dialog", (d) => {
-    frage = d.message();
-    d.accept();
-  });
-  await page.click("#ctfz #aAusfuehren");
-  const m = page.locator("#ctfz #meldung:not(.hidden)", { hasText: /^Altdaten:/ });
-  await m.waitFor();
-  assert.match(frage, /Für 2 Personen das Jahr eintragen\? 1 davon kommen nach Schritt 5 „eingesehen“, 1 bleiben „fällig“\./);
-  assert.match(frage, /Neu, Clara \(2024\)/);
-  assert.equal(await m.textContent(), "Altdaten: 2 von 2 Personen übernommen.");
-  const w = await schreibAnfragen();
-  assert.deepEqual(w.map((r) => [r.method, r.path, r.body]), [
-    ["PATCH", "/api/persons/3", { jahr_letztes_f_hrungszeugnis: 2024 }],
-    ["PUT", "/api/groups/2431/members/3", { groupMemberStatus: "active" }],
-    ["DELETE", "/api/groups/2419/members/3", null],
-    ["PATCH", "/api/persons/6", { jahr_letztes_f_hrungszeugnis: 2019 }],
-  ]);
-  assert.ok(w.every((r) => r.csrf === "csrf-test-token"));
-  assert.match(await zeileVon(page, 3), new RegExp(`Schritt 5 · eingesehen\\t.*\\t2024\\t2029`));
-  assert.match(await zeileVon(page, 6), /Schritt 2 · fällig\t.*\t2019\t2024/);
-  // Nur lesende Anfragen an die bisherige Gruppe und die Tags
-  const r = await (await fetch(CT + "/_test/requests")).json();
-  assert.ok(r.some((x) => x.path === "/api/groups/2308/members"));
-  assert.ok(r.some((x) => x.path === "/api/tags/person/3"));
-  assert.ok(!r.some((x) => x.method !== "GET" && /2308|tags/.test(x.path)));
-  assert.deepEqual(errors, []);
-});
-
-test("Altdaten: Jahr ändern, abwählen und abbrechen", async () => {
-  const { page } = await oeffnen();
-  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
-  await page.click("#ctfz #btnAltdaten");
-  await page.locator("#ctfz #aTabelle:not(.hidden)").waitFor();
-  const J = new Date().getFullYear();
-  // Felix: Jahr auf ein gültiges ändern → Ergebnis „Schritt 5“
-  await page.fill('#ctfz tr[data-altdaten="6"] input.jahr', String(J - 1));
-  assert.match(await page.locator('#ctfz tr[data-altdaten="6"]').innerText(), /→ Schritt 5 eingesehen/);
-  await page.uncheck('#ctfz tr[data-altdaten="3"] .wahl');
-  assert.equal(await page.locator("#ctfz #aAusfuehren").textContent(), "1 ausgewählte übernehmen");
-  page.once("dialog", (d) => d.dismiss());
-  await page.click("#ctfz #aAusfuehren");
-  assert.deepEqual(await schreibAnfragen(), []);
-  page.once("dialog", (d) => d.accept());
-  await page.click("#ctfz #aAusfuehren");
-  await page.locator("#ctfz #meldung:not(.hidden)", { hasText: /^Altdaten:/ }).waitFor();
-  const w = await schreibAnfragen();
-  assert.deepEqual(w.map((r) => [r.method, r.path]), [
-    ["PATCH", "/api/persons/6"],
-    ["PUT", "/api/groups/2431/members/6"],
-  ]);
 });
