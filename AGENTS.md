@@ -59,8 +59,8 @@ Führungszeugnisse (FZ) für Mitarbeitende im Bereich Kinder, Jugend und Familie
 - Geändert wird **nur**:
   - die Mitgliedschaft in den konfigurierten FZ-Gruppen: **aufnehmen nur in Stufe 3, 4, 4.1
     und 5**, **entfernen nur aus Stufe 2, 3, 4, 4.1 und 6** (beim Weiterschieben: erst
-    aufnehmen, dann aus den Stufen mit niedrigerem Rang entfernen). In Stufe 6 („FZ
-    nachfassen“) nimmt nur die Routine in CT auf. Stufe 1 wird nie geändert; aus Stufe 5 wird nur im
+    aufnehmen, dann aus den Stufen mit niedrigerem Rang entfernen). In Stufe 6 (Schritt 4.2
+    „nachfassen“) nimmt nur die Routine in CT auf. Stufe 1 wird nie geändert; aus Stufe 5 wird nur im
     Jahreslauf entfernt, und nur Personen aus Stufe 1, deren FZ spätestens im laufenden
     Jahr abläuft oder die kein FZ-Jahr haben (Stand in CT wird vorher neu gelesen),
   - das Personenfeld „Jahr letztes Führungszeugnis“,
@@ -84,12 +84,18 @@ Führungszeugnisse (FZ) für Mitarbeitende im Bereich Kinder, Jugend und Familie
 - Keine kostenpflichtigen Bestandteile.
 
 ## Zugriff auf CT während der Entwicklung
-- Für Tests gibt es die Gruppen „TEST 0 KJF aktuell“ bis „TEST 5 KJF FZ eingesehen“.
-- Der API-Benutzer der Entwicklungsumgebung darf nur in diesen TEST-Gruppen schreiben.
-  Schreibende Anfragen an CT nur an TEST-Gruppen und nur nach Go des Inhabers; echte
-  Gruppen und echte Personendaten werden nie verändert.
-- Beim Testen möglichst den API-Benutzer selbst als Testperson verwenden und danach
-  aufräumen.
+- Die früheren TEST-Gruppen sind seit dem 03.12.2026 die endgültigen Gruppen „FZ Schritt 1
+  erforderlich“ bis „FZ Schritt 5 eingesehen“ (IDs in `web/einstellungen.js`). Ihre
+  automatische Mitgliedschaft steht bis zum Start auf „manuell“.
+- In diese Gruppen wird über den API-Benutzer nur nach ausdrücklichem Go des Inhabers für
+  eine **einzelne, benannte Aktion** geschrieben, und nur mit den Testnutzern (API-Benutzer
+  selbst als Testperson, danach aufräumen). Sobald echte Personen in den Gruppen stehen, wird
+  dort **gar nicht mehr** über den API-Benutzer geschrieben; getestet wird dann nur noch im
+  Schein-CT (`tests/`).
+- Andere echte Gruppen und echte Personendaten werden nie verändert. Lesen ist erlaubt, von
+  echten Personen werden höchstens Anzahlen genannt, keine Namen.
+- Hat der API-Benutzer vorübergehend weitergehende Rechte (z. B. „Berechtigungen verwalten“),
+  gilt das nicht als Erlaubnis zu schreiben; der Inhaber nimmt sie danach wieder zurück.
 
 ## Bezeichnungen
 - Produktname immer „CT“, nie „ChurchTools“ (auch nicht in Dateinamen).
