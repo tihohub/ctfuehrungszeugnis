@@ -31,7 +31,7 @@ const EINSTELLUNGEN = {
   gueltigJahre: 5,
 
   // Ab so vielen Tagen in Stufe 3 oder 4 gilt eine Person als „wartet lange“
-  warteTage: 21,
+  warteTage: 28,
 
   // Kürzel der Extension in CT (für den Datenspeicher der Extension)
   extensionKuerzel: "fuehrungszeugnis",

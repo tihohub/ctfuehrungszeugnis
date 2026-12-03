@@ -106,7 +106,7 @@ Technische Hinweise zu den Gruppenregeln (automatische Mitgliedschaft):
 | Gruppe | Auslöser | Schritte |
 |---|---|---|
 | 2 · FZ fällig | Person wird aufgenommen | **Folgeaufgabe** für Annette: „Bei EC West melden: {Name}“. Sie erledigt sich automatisch, sobald die Person in Stufe 3 ist. |
-| 4 · Bescheinigung an MA gesendet | Person wird aufgenommen | **Wiederholen 2×**: Warten 21 Tage → Erinnerungsmail an die Person; danach **Aufnahme in Stufe 6** „FZ nachfassen“. Verlässt die Person Stufe 4 (z. B. „Antrag gestellt“), endet die Routine (im Test am 30.11.2026 beobachtet, Bestätigung ausstehend). |
+| 4 · Bescheinigung an MA gesendet | Person wird aufgenommen | **Wiederholen 2×**: Warten 28 Tage → Erinnerungsmail an die Person; danach **Aufnahme in Stufe 6** „FZ nachfassen“. Verlässt die Person Stufe 4 (z. B. „Antrag gestellt“), endet die Routine: Ihr Lauf wird sofort beendet (in CT belegt am 03.12.2026). |
 | 5 · FZ eingesehen | Person wird aufgenommen | **Danke-Mail**: „Dein Führungszeugnis ist dokumentiert“ |
 
 Die erste Mail in Stufe 4 (mit PDF) verschickt die **Extension**, nicht die Routine. Routinen können keine personenbezogenen Anhänge auswählen.
@@ -119,7 +119,7 @@ Die Extension läuft **in CT** (Kürzel `fuehrungszeugnis`, technischer Aufbau w
 
 ### 8.1 Übersicht
 - Tabelle aller Personen aus Stufe 1 mit Name, KJF-Bereich (z. B. Jungschar), aktueller Stufe, **seit wann** in dieser Stufe, Jahr letztes FZ und „gültig bis“
-- Filter: Stufe · „wartet länger als 3 Wochen“ · „läuft dieses Jahr ab“ · „ohne Jahr“
+- Filter: Stufe · „wartet länger als 4 Wochen“ · „läuft dieses Jahr ab“ · „ohne Jahr“
 - Zähler pro Stufe (z. B. „5 fällig · 3 gemeldet · 7 verschickt · 52 eingesehen“)
 
 ### 8.2 Aktionen
@@ -175,7 +175,7 @@ Das Personenfeld „Jahr letztes FZ“ hat Sicherheitsstufe 3. Wer es per Extens
 
 1. **Altersgrenze 14:** CT kennt nur feste Stichtage, z. B. `Geburtstag ≤ 18.01.2013`. Möglichkeiten: das Stichdatum beim Jahreslauf anpassen (die Extension zeigt den richtigen Wert an) oder vorerst ohne Altersfilter arbeiten.
 2. **Benachrichtigung an Annette:** Folgeaufgabe oder Leiterbenachrichtigung (siehe 7), testen.
-3. **Erinnerungen:** Festgelegt: alle 21 Tage, höchstens 2 Erinnerungen, danach Folgeaufgabe für Annette. Noch testen, ob eine laufende Routine endet, wenn die Person die Gruppe verlässt.
+3. ~~**Erinnerungen**~~ – entschieden und getestet: alle 28 Tage, höchstens 2 Erinnerungen, danach „FZ nachfassen“ (Stufe 6); die Routine endet, sobald die Person Stufe 4 verlässt (03.12.2026).
 4. **Mailtexte** mit Annette formulieren: Bescheinigung, Erinnerung, Danke.
 5. **Mail mit Anhang über die API** testen (CT-Aktion `send-member-email` mit `attachmentIds`). Außerdem prüfen, ob schreibende Anfragen aus der CT-Sitzung ein CSRF-Token brauchen.
 6. **Präventionstraining:** Später prüfen, ob die Extension auch dessen Stufen anzeigt (gemeinsamer Januar-Lauf).

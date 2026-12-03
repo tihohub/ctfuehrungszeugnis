@@ -48,7 +48,7 @@ test("Stufe, seit, Tage und Gültigkeit", () => {
   assert.equal(z[0].stufe, 3);
   assert.equal(z[0].seit, "2026-12-19");
   assert.equal(z[0].tage, 30);
-  assert.equal(z[0].wartetLange, true); // 30 > 21 Tage in Stufe 3
+  assert.equal(z[0].wartetLange, true); // 30 > 28 Tage in Stufe 3
   assert.equal(z[0].gueltigBis, 2026);
   assert.equal(z[0].laeuftAb, true);
   assert.equal(z[0].abgelaufen, true);
