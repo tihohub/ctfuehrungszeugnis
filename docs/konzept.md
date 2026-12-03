@@ -61,7 +61,12 @@ flowchart LR
     S1 -->|automatisch, wenn in keiner Stufe 2–5| S2["2 · FZ fällig"]
     S2 -->|Annette: bei EC West gemeldet| S3["3 · FZ bei EC West gemeldet"]
     S3 -->|Annette: PDF + Mail über Extension| S4["4 · FZ Bescheinigung an MA gesendet"]
+    S4 -->|Annette: MA hat Antrag bestätigt| S41["4.1 · FZ wurde beantragt"]
+    S4 -->|Routine: nach 2 Erinnerungen ohne Reaktion| S6["6 · FZ nachfassen"]
+    S6 -->|Annette: MA hat Antrag bestätigt| S41
     S4 -->|Annette: Original eingesehen, Jahr eingetragen| S5["5 · FZ eingesehen"]
+    S41 -->|Annette: Original eingesehen, Jahr eingetragen| S5
+    S6 -->|Annette: Original eingesehen, Jahr eingetragen| S5
     S5 -->|Jahreslauf im Januar: Jahr ≤ aktuelles Jahr − 5| S2
 ```
 
@@ -72,15 +77,21 @@ Alle neuen Gruppen bekommen das Präfix **„KJF FZ“**, damit sie neben „KJF
 | Stufe | Gruppe | Befüllung | Entfernung |
 |---|---|---|---|
 | 1 | **KJF FZ erforderlich** | dynamisch: Mitglied in 331 (Rollenauswahl wie bei 2249) | dynamisch: nicht mehr in 331 |
-| 2 | **KJF FZ fällig** | dynamisch: in Stufe 1 **und nicht** in Stufe 3, 4 oder 5 | dynamisch: sobald die Bedingung nicht mehr erfüllt ist |
-| 3 | **KJF FZ bei EC West gemeldet** | manuell (Annette bzw. Extension) | dynamisch: wenn in Stufe 4 oder 5 **oder** nicht mehr in Stufe 1 |
-| 4 | **KJF FZ Bescheinigung an MA gesendet** | manuell (Extension nach Mailversand) | dynamisch: wenn in Stufe 5 **oder** nicht mehr in Stufe 1 |
+| 2 | **KJF FZ fällig** | dynamisch: in Stufe 1 **und nicht** in Stufe 3, 4, 4.1, 5 oder 6 | dynamisch: sobald die Bedingung nicht mehr erfüllt ist |
+| 3 | **KJF FZ bei EC West gemeldet** | manuell (Annette bzw. Extension) | dynamisch: wenn in Stufe 4, 4.1, 5 oder 6 **oder** nicht mehr in Stufe 1 |
+| 4 | **KJF FZ Bescheinigung an MA gesendet** | manuell (Extension nach Mailversand) | dynamisch: wenn in Stufe 4.1 oder 5 **oder** nicht mehr in Stufe 1 |
+| 4.1 | **KJF FZ wurde beantragt** | manuell (Extension: „Antrag gestellt“, wenn der MA den Antrag bestätigt hat) | dynamisch: wenn in Stufe 5 **oder** nicht mehr in Stufe 1 |
+| 6 | **KJF FZ nachfassen** | Routine in Stufe 4 nach der 2. Erinnerung (die Person bleibt zusätzlich in Stufe 4) | dynamisch: wenn in Stufe 4.1 oder 5 **oder** nicht mehr in Stufe 1 |
+
+In der Extension heißen die Stufen „Schritt 1“ (2) bis „Schritt 4“ (5), dazu „Schritt 3a“ (4.1) und „Schritt 3b“ (6). Steht jemand in 4 und 6, zeigt die Extension „3b nachfassen“.
 | 5 | **KJF FZ eingesehen** | manuell (Annette bzw. Extension) | dynamisch: nicht mehr in Stufe 1; im Jahreslauf über die Extension |
 
 Technische Hinweise zu den Gruppenregeln (automatische Mitgliedschaft):
 - Das automatische Entfernen in den Stufen 3–5 nutzt dasselbe Muster wie die bestehende Gruppe „KJF Präventionstraining Frist verstrichen“ (2264). Die Gruppe ist dynamisch, entfernt aber nur vorhandene Mitglieder, auf die die Regel zutrifft, und fügt niemanden hinzu.
 - **„Nicht in Gruppe X“ muss ein eigener Block „Mitgliedschaft in einer Gruppe“ sein, der als Ganzes negiert wird.** Eine negierte Zeile *innerhalb* eines Blocks wirkt nicht: Der Block fragt „gibt es eine Mitgliedschaft, die alle Zeilen erfüllt?“, und die Mitgliedschaft in Stufe 1 erfüllt „nicht Stufe 3/4/5“ immer.
 - „Oder“-Bedingungen (z. B. Stufe 3: „in Stufe 4 **oder** in Stufe 5 **oder nicht** in Stufe 1“) sind ebenfalls eigene Blöcke, verbunden mit „oder“.
+- **Ein verneinter Block braucht in der gespeicherten Regel das Kennzeichen `groupmembership`** (`"! dterm": [{"title": "Mitgliedschaft in einer Gruppe", "stereotype": ["groupmembership"]}, …]`). Fehlt es, wirkt das „nicht“ trotz richtiger Anzeige in der Oberfläche wie an einer Zeile, und die Gruppe entfernt alle Mitglieder. Am 02.12.2026 bei TEST 3, 4, 4.1 und 6 gefunden (belegt über das CT-Protokoll und einen Kettentest), über die Schnittstelle nachgerüstet und mit einem zweiten Kettentest bestätigt. Beim Anlegen der echten Gruppen die Regeln deshalb lesend prüfen lassen (`GET /dynamicgroups/{id}/ruleset`, braucht „Berechtigungen verwalten“).
+- **Regeln zum Testen sofort ausführen:** je Gruppe `POST /dynamicgroups/{id}/refresh`, in der Reihenfolge der Kette (ebenfalls „Berechtigungen verwalten“). Nicht den Lauf für alle Gruppen der Instanz verwenden.
 - **Die Regeln laufen nur einmal täglich** von selbst, zu einem Zeitpunkt, den CT bestimmt. Ein Admin kann sie in jeder Gruppe jederzeit von Hand auslösen. Ohne Auslösen dauert es also bis zu einem Tag, bis neue Mitarbeitende in Stufe 1/2 erscheinen oder jemand aus einer Stufe herausfällt.
 - Damit beim Weiterschieben niemand bis zum nächsten Lauf in zwei Stufen steht, entfernt die Extension die Person sofort aus der bisherigen Stufe (siehe 8.2). Die Regeln bleiben als Sicherheitsnetz, etwa wenn direkt in CT verschoben wird.
 
@@ -95,7 +106,7 @@ Technische Hinweise zu den Gruppenregeln (automatische Mitgliedschaft):
 | Gruppe | Auslöser | Schritte |
 |---|---|---|
 | 2 · FZ fällig | Person wird aufgenommen | **Folgeaufgabe** für Annette: „Bei EC West melden: {Name}“. Sie erledigt sich automatisch, sobald die Person in Stufe 3 ist. |
-| 4 · Bescheinigung an MA gesendet | Person wird aufgenommen | **Warten 21 Tage** → Erinnerungsmail an die Person → **Wiederholen** (höchstens 2 Erinnerungen, Abstand 21 Tage) → danach **Folgeaufgabe** für Annette: „Nachfassen: {Name}“ |
+| 4 · Bescheinigung an MA gesendet | Person wird aufgenommen | **Wiederholen 2×**: Warten 28 Tage → Erinnerungsmail an die Person; danach **Aufnahme in Stufe 6** „FZ nachfassen“. Verlässt die Person Stufe 4 (z. B. „Antrag gestellt“), endet die Routine: Ihr Lauf wird sofort beendet (in CT belegt am 03.12.2026). |
 | 5 · FZ eingesehen | Person wird aufgenommen | **Danke-Mail**: „Dein Führungszeugnis ist dokumentiert“ |
 
 Die erste Mail in Stufe 4 (mit PDF) verschickt die **Extension**, nicht die Routine. Routinen können keine personenbezogenen Anhänge auswählen.
@@ -108,7 +119,7 @@ Die Extension läuft **in CT** (Kürzel `fuehrungszeugnis`, technischer Aufbau w
 
 ### 8.1 Übersicht
 - Tabelle aller Personen aus Stufe 1 mit Name, KJF-Bereich (z. B. Jungschar), aktueller Stufe, **seit wann** in dieser Stufe, Jahr letztes FZ und „gültig bis“
-- Filter: Stufe · „wartet länger als 3 Wochen“ · „läuft dieses Jahr ab“ · „ohne Jahr“
+- Filter: Stufe · „wartet länger als 4 Wochen“ · „läuft dieses Jahr ab“ · „ohne Jahr“
 - Zähler pro Stufe (z. B. „5 fällig · 3 gemeldet · 7 verschickt · 52 eingesehen“)
 
 ### 8.2 Aktionen
@@ -117,7 +128,8 @@ Die Extension läuft **in CT** (Kürzel `fuehrungszeugnis`, technischer Aufbau w
 | **Bei EC West gemeldet** (auch für mehrere Personen auf einmal) | Person in Stufe 3 aufnehmen → aus Stufe 2 entfernen |
 | **Bescheinigung senden** | PDF auswählen → Mail mit Anhang über CT senden → Person in Stufe 4 aufnehmen → aus Stufe 2/3 entfernen → PDF in CT wieder löschen |
 | **Erneut senden** | wie oben, ohne Stufenwechsel |
-| **FZ eingesehen** | Jahr abfragen (Vorschlag: aktuelles Jahr) → Personenfeld setzen → Person in Stufe 5 aufnehmen → aus Stufe 2–4 entfernen |
+| **Antrag gestellt** (aus Stufe 4 oder 6) | Person in Stufe 4.1 aufnehmen → aus Stufe 4 und 6 entfernen; damit enden die Erinnerungen |
+| **FZ eingesehen** (aus Stufe 4, 4.1 oder 6) | Jahr abfragen (Vorschlag: aktuelles Jahr) → Personenfeld setzen → Person in Stufe 5 aufnehmen → aus Stufe 2, 3, 4, 4.1 und 6 entfernen |
 
 Grundregel beim Weiterschieben: **zuerst** in die neue Stufe aufnehmen, **dann** aus den niedrigeren Stufen entfernen. Scheitert das Aufnehmen, ändert sich nichts. Scheitert nur das Entfernen, ist die Person trotzdem weitergeschoben; die Extension meldet es, und der tägliche Lauf räumt auf. Aus Stufe 1 wird nie entfernt, aus Stufe 5 nur im Jahreslauf (8.3).
 
@@ -151,7 +163,7 @@ Grundregel beim Weiterschieben: **zuerst** in die neue Stufe aufnehmen, **dann**
 
 | Wer | Braucht |
 |---|---|
-| **Annette** | Stufen 1–5 sehen; **„Teilnehmer dieser Gruppe bearbeiten“** (`edit group memberships of group`) für die Stufen **2–5** (Stufe 2 zum sofortigen Entfernen beim Weiterschieben); Personenfeld „Jahr letztes FZ“ sehen und bearbeiten; Mails an Gruppenmitglieder senden; Dateien hochladen; Extension nutzen |
+| **Annette** | alle FZ-Gruppen sehen; **„Teilnehmer dieser Gruppe bearbeiten“** (`edit group memberships of group`) für die Stufen **2, 3, 4, 4.1, 5 und 6** (Stufe 2 und 6 zum sofortigen Entfernen beim Weiterschieben); Personenfeld „Jahr letztes FZ“ sehen und bearbeiten; Mails an Gruppenmitglieder senden; Dateien hochladen; Extension nutzen |
 | **Tim (Admin)** | einmalige Einrichtung der Gruppen, Regeln und Routinen |
 | **API-Benutzer „Tim Admin Schreibend“** | für Entwicklung und Tests: Lesen; Schreiben **nur** in den TEST-Gruppen 0–5 (`edit group memberships of group`). Keine globalen Rechte wie „Gruppenteilnehmer bearbeiten“, „Teilnehmer aller Gruppen eines Gruppentyps bearbeiten“ oder „Berechtigungen verwalten“. |
 
@@ -163,7 +175,7 @@ Das Personenfeld „Jahr letztes FZ“ hat Sicherheitsstufe 3. Wer es per Extens
 
 1. **Altersgrenze 14:** CT kennt nur feste Stichtage, z. B. `Geburtstag ≤ 18.01.2013`. Möglichkeiten: das Stichdatum beim Jahreslauf anpassen (die Extension zeigt den richtigen Wert an) oder vorerst ohne Altersfilter arbeiten.
 2. **Benachrichtigung an Annette:** Folgeaufgabe oder Leiterbenachrichtigung (siehe 7), testen.
-3. **Erinnerungen:** Festgelegt: alle 21 Tage, höchstens 2 Erinnerungen, danach Folgeaufgabe für Annette. Noch testen, ob eine laufende Routine endet, wenn die Person die Gruppe verlässt.
+3. ~~**Erinnerungen**~~ – entschieden und getestet: alle 28 Tage, höchstens 2 Erinnerungen, danach „FZ nachfassen“ (Stufe 6); die Routine endet, sobald die Person Stufe 4 verlässt (03.12.2026).
 4. **Mailtexte** mit Annette formulieren: Bescheinigung, Erinnerung, Danke.
 5. **Mail mit Anhang über die API** testen (CT-Aktion `send-member-email` mit `attachmentIds`). Außerdem prüfen, ob schreibende Anfragen aus der CT-Sitzung ein CSRF-Token brauchen.
 6. **Präventionstraining:** Später prüfen, ob die Extension auch dessen Stufen anzeigt (gemeinsamer Januar-Lauf).
@@ -178,8 +190,10 @@ Das Personenfeld „Jahr letztes FZ“ hat Sicherheitsstufe 3. Wer es per Extens
    | TEST 1 KJF FZ erforderlich | 2392 | dynamisch aus TEST 0 |
    | TEST 2 KJF FZ fällig | 2419 | dynamisch (ersetzt die archivierte Gruppe 2395, deren Regel falsch aufgebaut war) |
    | TEST 3 KJF FZ bei EC West gemeldet | 2398 | manuell, entfernt dynamisch |
-   | TEST 4 KJF FZ Bescheinigung an MA gesendet | 2401 | manuell, entfernt dynamisch |
-   | TEST 5 KJF FZ eingesehen | 2404 | manuell, entfernt dynamisch |
+   | TEST 4 KJF FZ Bescheinigung an MA gesendet | 2434 | manuell, entfernt dynamisch (ersetzt 2401, am 02.12.2026 neu angelegt) |
+   | TEST 4.1 FZ wurde beantragt | 2428 | manuell, entfernt dynamisch |
+   | TEST 6 FZ nachfassen | 2425 | durch Routine in TEST 4, entfernt dynamisch |
+   | TEST 5 KJF FZ eingesehen | 2431 | manuell, entfernt dynamisch (ersetzt 2404, am 02.12.2026 neu angelegt) |
 
    Die dynamischen Regeln entsprechen Abschnitt 5, nur mit TEST 0 statt 331.
 
