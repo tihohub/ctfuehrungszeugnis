@@ -277,11 +277,6 @@ button.zweitrangig {
   color: #0969da;
 }
 
-/* Jahr-Eingabe in der Ansicht „Altdaten übernehmen“ */
-.jahreslauf input.jahr {
-  width: 6em;
-}
-
 /* Kopfzeile: Knopf der gerade geöffneten Ansicht (Mailvorlagen, Jahreslauf) */
 button.zweitrangig.aktiv {
   background: #ddf4ff;

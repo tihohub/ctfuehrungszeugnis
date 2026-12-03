@@ -140,15 +140,10 @@ Grundregel beim Weiterschieben: **zuerst** in die neue Stufe aufnehmen, **dann**
 4. Annette prüft die Liste und bestätigt (Rückfrage mit Namen). Die Extension liest den Stand in CT neu und entfernt nur Personen, die die Bedingung dann noch erfüllen.
 5. Die Personen werden aus Stufe 5 entfernt und landen automatisch in Stufe 2 („fällig“), spätestens beim nächsten täglichen Lauf; die Extension zeigt sie sofort als fällig. Damit startet die normale Kette. Das FZ-Jahr bleibt stehen, bis das neue Zeugnis eingesehen ist.
 
-### 8.4 Übernahme der Altdaten (einmalig)
-- Quellen:
-  - Personenfeld „Jahr letztes FZ“
-  - Tags „Führungszeugnis 13“ bis „Führungszeugnis 26“ (zusammen ca. 145 Zuordnungen)
-  - Bemerkungen in Gruppe 2308
-- Pro Person aus Stufe 1, die noch nicht weiter als Stufe 2 ist, schlägt die Extension (Ansicht **„Altdaten“**) das **neueste** gefundene Jahr vor; widersprüchliche Quellen werden markiert. Annette bestätigt oder korrigiert es.
-- Nach der Bestätigung wird das Personenfeld gesetzt, **auch bei abgelaufenen FZ** (abgestimmt am 03.12.2026). Ist das Jahr noch gültig, kommt die Person direkt in Stufe 5, sonst bleibt sie in Stufe 2.
-- Bestand laut Auswertung vom 03.12.2026 (nur gelesen): 66 Personen in 331, davon 63 mit gültigem Jahr, 3 ohne Jahr, 1 ohne Geburtsdatum; die Quellen widersprechen sich bei 2 Personen; 34 Mitglieder von „Mitarbeiter mit Führungszeugnis“ sind nicht (mehr) in 331 und werden nicht übernommen.
-- Die Tags liest die Extension einzeln je Person (rund 66 Anfragen nacheinander).
+### 8.4 Übernahme der Altdaten (einmalig) – erledigt am 03.12.2026
+- Mit v0.6 über die Ansicht „Altdaten“ der Extension: Für jede Person aus Stufe 1/2 wurde das neueste Jahr aus Personenfeld, Tags „Führungszeugnis 13“ bis „26“ und den Bemerkungen in „Mitarbeiter mit Führungszeugnis“ vorgeschlagen und nach Bestätigung eingetragen; gültige kamen nach Stufe 5.
+- Ergebnis: 65 Personen in Stufe 1, davon **62 in Stufe 5 „eingesehen“** und **3 in Stufe 2 „fällig“** (kein Jahr gefunden). Eine Person fehlte wegen eines fehlenden Geburtsdatums.
+- Die Ansicht wurde danach mit v0.7 wieder entfernt; der Code steht im Repo-Verlauf (PR #27).
 
 ### 8.5 Datenschutz-Hilfe
 - Liste „ausgeschieden“: Personen, die nicht mehr in Stufe 1 sind, aber noch ein FZ-Jahr eingetragen haben. Nach 3 Monaten schlägt die Extension vor, das Feld zu leeren.
