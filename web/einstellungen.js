@@ -34,6 +34,11 @@ const EINSTELLUNGEN = {
   // Ab so vielen Tagen in Stufe 3 oder 4 gilt eine Person als „wartet lange“
   warteTage: 28,
 
+  // Übernahme der Altdaten (einmalig): Quellen für das Jahr des letzten FZ neben dem
+  // Personenfeld. gruppeId = bisherige Gruppe „Mitarbeiter mit Führungszeugnis“ (Bemerkung
+  // z. B. „FZ 03-2023“), tagPraefix = Tags „Führungszeugnis 23“ usw. (zweistelliges Jahr).
+  altdaten: { gruppeId: 2308, gruppeName: "Mitarbeiter mit Führungszeugnis", tagPraefix: "Führungszeugnis " },
+
   // Kürzel der Extension in CT (für den Datenspeicher der Extension)
   extensionKuerzel: "fuehrungszeugnis",
 

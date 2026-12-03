@@ -11,7 +11,7 @@ let VORLAGEN_GELADEN = Promise.resolve(); // läuft gerade ein Laden der Vorlage
 let V_BEARBEITET = null; // Vorlage, die gerade bearbeitet wird (null = neue)
 const VORLAGE_MERKEN = "ctfz-letzte-vorlage"; // zuletzt benutzte Vorlage (nur in diesem Browser)
 const AUSWAHL = new Set(); // ausgewählte Personen (IDs)
-let ANSICHT = "uebersicht"; // "uebersicht", "vorlagen" oder "jahreslauf"
+let ANSICHT = "uebersicht"; // "uebersicht", "vorlagen", "jahreslauf" oder "altdaten"
 let GELADEN = false; // wurden die Daten der Übersicht schon geladen?
 
 // Mailvorlagen und Jahreslauf sind eigene Ansichten: Solange eine offen ist, ist die
@@ -21,9 +21,11 @@ function ansichtZeigen(name) {
   $("inhalt").classList.toggle("hidden", name !== "uebersicht" || !GELADEN);
   $("vorlagen").classList.toggle("hidden", name !== "vorlagen");
   $("jahreslauf").classList.toggle("hidden", name !== "jahreslauf");
+  $("altdaten").classList.toggle("hidden", name !== "altdaten");
   $("btnUebersicht").classList.toggle("hidden", name === "uebersicht");
   $("btnVorlagen").classList.toggle("aktiv", name === "vorlagen");
   $("btnJahreslauf").classList.toggle("aktiv", name === "jahreslauf");
+  $("btnAltdaten").classList.toggle("aktiv", name === "altdaten");
 }
 
 function heuteText() {
@@ -563,6 +565,116 @@ async function jahreslaufStarten() {
   meldung(text, e.fehler.length > 0 || e.uebersprungen.length > 0);
 }
 
+// ---- Übernahme der Altdaten ----
+
+let A_ZEILEN = []; // [{r, quellen, vorschlag}] in der Ansicht „Altdaten“
+
+async function altdatenOeffnen() {
+  ansichtZeigen("altdaten");
+  $("aGruppe").textContent = EINSTELLUNGEN.altdaten.gruppeName;
+  $("aStatus").textContent = "Altdaten werden gelesen …";
+  $("aStatus").classList.remove("hidden");
+  $("aTabelle").classList.add("hidden");
+  $("aLeer").classList.add("hidden");
+  $("aAusfuehren").disabled = true;
+  let quellen;
+  try {
+    quellen = await ladeAltdaten(EINSTELLUNGEN, ZEILEN);
+  } catch (e) {
+    $("aStatus").textContent = "Die Altdaten konnten nicht gelesen werden. " + e.message;
+    return;
+  }
+  const heute = heuteText();
+  A_ZEILEN = ZEILEN.filter(altdatenKandidat).map((r) => {
+    const q = quellen.get(r.personId);
+    return { r, q, v: altdatenVorschlag(EINSTELLUNGEN, q, heute) };
+  });
+  const tbody = $("aTabelle").querySelector("tbody");
+  tbody.replaceChildren();
+  for (const a of A_ZEILEN) {
+    const wahl = el("input", { type: "checkbox", class: "wahl", title: "auswählen" });
+    wahl.checked = a.v.jahr !== null;
+    const jahr = el("input", { type: "number", class: "jahr", min: "1990", max: heute.slice(0, 4), step: "1" });
+    jahr.value = a.v.jahr ?? "";
+    const ergebnis = el("td");
+    const aktualisieren = () => {
+      const j = Number(jahr.value);
+      ergebnis.textContent = !jahr.value
+        ? "kein Jahr – bleibt fällig"
+        : altdatenGueltig(EINSTELLUNGEN, j, heute)
+          ? "→ Schritt 5 eingesehen"
+          : "abgelaufen – Jahr eintragen, bleibt fällig";
+      altdatenKnopf();
+    };
+    jahr.addEventListener("input", aktualisieren);
+    wahl.addEventListener("change", altdatenKnopf);
+    const zelle = (j) => el("td", { text: j ? String(j) : "–" });
+    const tr = el(
+      "tr",
+      { "data-altdaten": String(a.r.personId), class: a.v.widerspruch ? "warnung" : "" },
+      el("td", {}, wahl),
+      el("td", { text: a.r.name + (a.v.widerspruch ? " (Quellen uneinig)" : "") }),
+      zelle(a.q.feld),
+      zelle(a.q.tag),
+      zelle(a.q.bemerkung),
+      el("td", {}, jahr),
+      ergebnis,
+    );
+    a.wahl = wahl;
+    a.jahr = jahr;
+    tbody.append(tr);
+    aktualisieren();
+  }
+  $("aStatus").classList.add("hidden");
+  $("aLeer").classList.toggle("hidden", A_ZEILEN.length > 0);
+  $("aTabelle").classList.toggle("hidden", A_ZEILEN.length === 0);
+  altdatenKnopf();
+}
+
+function altdatenGewaehlt() {
+  return A_ZEILEN.filter((a) => a.wahl && a.wahl.checked && a.jahr.value);
+}
+
+function altdatenKnopf() {
+  const n = altdatenGewaehlt().length;
+  $("aAusfuehren").disabled = n === 0;
+  $("aAusfuehren").textContent = `${n} ausgewählte übernehmen`;
+}
+
+async function altdatenStarten() {
+  const heute = heuteText();
+  const betroffen = altdatenGewaehlt().map((a) => ({ r: a.r, jahr: Number(a.jahr.value) }));
+  if (!betroffen.length) return;
+  const gueltig = betroffen.filter((b) => altdatenGueltig(EINSTELLUNGEN, b.jahr, heute)).length;
+  const namen = betroffen.slice(0, 15).map((b) => `• ${b.r.name} (${b.jahr})`);
+  if (betroffen.length > 15) namen.push(`… und ${betroffen.length - 15} weitere`);
+  const frage =
+    `Für ${betroffen.length} Personen das Jahr eintragen? ${gueltig} davon kommen nach ` +
+    `Schritt 5 „eingesehen“, ${betroffen.length - gueltig} bleiben „fällig“.`;
+  if (!confirm(`${frage}\n\n${namen.join("\n")}`)) return;
+  $("aAusfuehren").disabled = true;
+  meldung("Altdaten werden übernommen …");
+  const fehlerListe = [];
+  const hinweise = [];
+  let ok = 0;
+  for (const b of betroffen) {
+    try {
+      const e = await altdatenUebernehmen(EINSTELLUNGEN, b.r, b.jahr, heute);
+      ok += 1;
+      if (e.offen.length)
+        hinweise.push(`${b.r.name}: aus ${schritteText(e.offen)} nicht entfernt (wird beim täglichen Lauf bereinigt)`);
+    } catch (e) {
+      fehlerListe.push(`${b.r.name}: ${e.message}`);
+    }
+  }
+  ansichtZeigen("uebersicht");
+  await laden();
+  let text = `Altdaten: ${ok} von ${betroffen.length} Personen übernommen.`;
+  if (fehlerListe.length) text += ` Fehler: ${fehlerListe.join(" · ")}`;
+  if (hinweise.length) text += ` Hinweis: ${hinweise.join(" · ")}`;
+  meldung(text, fehlerListe.length > 0);
+}
+
 function start() {
   $("version").textContent = VERSION.startsWith("__") ? "Entwicklungsversion" : VERSION;
   $("testHinweis").classList.toggle("hidden", !EINSTELLUNGEN.test);
@@ -610,6 +722,12 @@ function start() {
   });
   $("jSchliessen").addEventListener("click", zurUebersicht);
   $("jAusfuehren").addEventListener("click", jahreslaufStarten);
+  $("btnAltdaten").addEventListener("click", () => {
+    meldung("");
+    altdatenOeffnen();
+  });
+  $("aSchliessen").addEventListener("click", zurUebersicht);
+  $("aAusfuehren").addEventListener("click", altdatenStarten);
   $("vSchliessen").addEventListener("click", zurUebersicht);
   $("vNeu").addEventListener("click", () => vorlageBearbeiten(null));
   $("vAbbrechen").addEventListener("click", () => $("vForm").classList.add("hidden"));

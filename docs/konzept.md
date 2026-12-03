@@ -145,8 +145,10 @@ Grundregel beim Weiterschieben: **zuerst** in die neue Stufe aufnehmen, **dann**
   - Personenfeld „Jahr letztes FZ“
   - Tags „Führungszeugnis 13“ bis „Führungszeugnis 26“ (zusammen ca. 145 Zuordnungen)
   - Bemerkungen in Gruppe 2308
-- Pro Person aus Stufe 1 schlägt die Extension das **neueste** gefundene Jahr vor. Annette bestätigt oder korrigiert es.
-- Nach der Bestätigung wird das Personenfeld gesetzt. Ist das Jahr noch gültig, kommt die Person direkt in Stufe 5.
+- Pro Person aus Stufe 1, die noch nicht weiter als Stufe 2 ist, schlägt die Extension (Ansicht **„Altdaten“**) das **neueste** gefundene Jahr vor; widersprüchliche Quellen werden markiert. Annette bestätigt oder korrigiert es.
+- Nach der Bestätigung wird das Personenfeld gesetzt, **auch bei abgelaufenen FZ** (abgestimmt am 03.12.2026). Ist das Jahr noch gültig, kommt die Person direkt in Stufe 5, sonst bleibt sie in Stufe 2.
+- Bestand laut Auswertung vom 03.12.2026 (nur gelesen): 66 Personen in 331, davon 63 mit gültigem Jahr, 3 ohne Jahr, 1 ohne Geburtsdatum; die Quellen widersprechen sich bei 2 Personen; 34 Mitglieder von „Mitarbeiter mit Führungszeugnis“ sind nicht (mehr) in 331 und werden nicht übernommen.
+- Die Tags liest die Extension einzeln je Person (rund 66 Anfragen nacheinander).
 
 ### 8.5 Datenschutz-Hilfe
 - Liste „ausgeschieden“: Personen, die nicht mehr in Stufe 1 sind, aber noch ein FZ-Jahr eingetragen haben. Nach 3 Monaten schlägt die Extension vor, das Feld zu leeren.

@@ -3,7 +3,8 @@
 // Einzige Stelle mit Anfragen an CT. Die Extension läuft innerhalb von CT (Adresse /ccm/…)
 // und nutzt die Anmeldung des Nutzers in CT. Ein Login-Token ist nicht nötig.
 // Geändert werden nur: Aufnahme in die Stufen 3, 4, 4.1 und 5, Entfernen aus den Stufen 2, 3, 4,
-// 4.1 und 6 beim Weiterschieben, Entfernen aus Stufe 5 im Jahreslauf, das FZ-Personenfeld, der Mailversand mit Bescheinigung und die Mailvorlagen
+// 4.1 und 6 beim Weiterschieben, Entfernen aus Stufe 5 im Jahreslauf, bei der Übernahme der
+// Altdaten das Jahr setzen und gültige von Stufe 2 nach Stufe 5 schieben, das FZ-Personenfeld, der Mailversand mit Bescheinigung und die Mailvorlagen
 // im Ordner „Mailvorlagen“ des Datenspeichers der Extension (siehe AGENTS.md).
 
 // ---- Anfragen an CT ----
@@ -372,6 +373,75 @@ async function inStufeAufnehmen(einstellungen, stufe, personId) {
 async function fzJahrSetzen(einstellungen, personId, jahr) {
   if (!Number.isInteger(jahr) || jahr < 1990 || jahr > 2100) throw new Error("ungültiges Jahr");
   return ctSchreiben("PATCH", `/persons/${personId}`, { [einstellungen.fzFeld]: jahr });
+}
+
+// ---- Übernahme der Altdaten (einmalig) ----
+//
+// Für Personen aus Stufe 1, die noch in keinem Schritt nach „fällig“ stehen, wird das Jahr des
+// letzten FZ aus drei Quellen vorgeschlagen: Personenfeld, Tags „Führungszeugnis 23“ und
+// Bemerkung in der bisherigen Gruppe „Mitarbeiter mit Führungszeugnis“. Das neueste Jahr gilt.
+
+// Jahr aus einer Bemerkung wie „FZ 03-2023“ oder „FZ 2023“ (das neueste, falls mehrere)
+function jahrAusText(text) {
+  const jahre = (String(text || "").match(/\b(19|20)\d\d\b/g) || []).map(Number);
+  return jahre.length ? Math.max(...jahre) : null;
+}
+
+// Neuestes Jahr aus den Tags „<Präfix>23“ (zweistellig) bzw. „<Präfix>2023“
+function jahrAusTags(namen, praefix) {
+  const jahre = namen
+    .filter((n) => n.startsWith(praefix))
+    .map((n) => fzJahrLesen(n.slice(praefix.length)))
+    .filter((j) => j !== null);
+  return jahre.length ? Math.max(...jahre) : null;
+}
+
+// Wer kommt in die Liste? Personen aus Stufe 1, die noch nicht weiter als „fällig“ sind
+function altdatenKandidat(r) {
+  return !!r && r.inStufe1 && (r.stufe === null || r.stufe === 2);
+}
+
+// Liest die Quellen für alle Kandidaten: Bemerkungen der bisherigen Gruppe und die Tags
+// je Person (eine Anfrage pro Person, nacheinander, um CT nicht zu überlasten)
+async function ladeAltdaten(einstellungen, zeilen) {
+  const kandidaten = zeilen.filter(altdatenKandidat);
+  const bemerkung = new Map();
+  for (const m of await ctGetAll(`/groups/${einstellungen.altdaten.gruppeId}/members`))
+    if (m.comment) bemerkung.set(m.personId, m.comment);
+  const quellen = new Map();
+  for (const r of kandidaten) {
+    const tags = ((await ctGet(`/tags/person/${r.personId}`)).data || []).map((t) => t.name);
+    quellen.set(r.personId, {
+      feld: r.fzJahr,
+      tag: jahrAusTags(tags, einstellungen.altdaten.tagPraefix),
+      bemerkung: jahrAusText(bemerkung.get(r.personId)),
+    });
+  }
+  return quellen;
+}
+
+// Gültig heißt: Das FZ läuft frühestens nächstes Jahr ab (wie im Jahreslauf)
+function altdatenGueltig(einstellungen, jahr, heute) {
+  return jahr !== null && jahr + einstellungen.gueltigJahre > Number(heute.slice(0, 4));
+}
+
+// Vorschlag je Person: neuestes Jahr, gültig oder nicht, widersprüchliche Quellen
+function altdatenVorschlag(einstellungen, quellen, heute) {
+  const jahre = [quellen.feld, quellen.tag, quellen.bemerkung].filter((j) => j !== null && j !== undefined);
+  const jahr = jahre.length ? Math.max(...jahre) : null;
+  return { jahr, widerspruch: new Set(jahre).size > 1, gueltig: altdatenGueltig(einstellungen, jahr, heute) };
+}
+
+// Übernahme für eine Person: Jahr setzen; ist es noch gültig, nach Stufe 5 („eingesehen“)
+// schieben und aus Stufe 2 entfernen. Abgelaufene bleiben in „fällig“, nur das Jahr wird
+// eingetragen. Schutz: nur für Kandidaten, Stufe 5 nur bei gültigem Jahr.
+async function altdatenUebernehmen(einstellungen, zeile, jahr, heute) {
+  if (!altdatenKandidat(zeile)) throw new Error("steht schon in einem späteren Schritt");
+  if (!Number.isInteger(jahr) || jahr < 1990 || jahr > Number(heute.slice(0, 4)))
+    throw new Error("ungültiges Jahr");
+  await fzJahrSetzen(einstellungen, zeile.personId, jahr);
+  if (!altdatenGueltig(einstellungen, jahr, heute)) return { eingesehen: false, offen: [] };
+  return { eingesehen: true, offen: await weiterschieben(einstellungen, zeile, 5) };
 }
 
 // ---- Jahreslauf (Januar) ----
