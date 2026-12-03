@@ -93,13 +93,16 @@ Führungszeugnisse (FZ) für Mitarbeitende im Bereich Kinder, Jugend und Familie
 - **Echte Instanz `mainzer-stadtmission.church.tools`:** Die FZ-Gruppen „FZ Schritt 1
   erforderlich“ bis „FZ Schritt 5 eingesehen“ (IDs in `web/einstellungen.js`, Obergruppe
   „Verwaltung der Führungszeugnisse“) sind seit dem 03.12.2026 in Betrieb und enthalten echte
-  Personen. Dort wird über den API-Benutzer **nichts geschrieben**; getestet wird in der
-  Testinstanz und im Schein-CT (`tests/`).
+  Personen. Getestet wird in der Testinstanz und im Schein-CT (`tests/`). Der API-Benutzer
+  schreibt in der echten Instanz nur für **gelegentliche Tests am Live-System**, jeweils nach
+  ausdrücklichem Go des Inhabers für eine **einzelne, benannte Aktion**, nur mit den
+  Testnutzern („Tim Admin S Schreibend“, „Tim Admin L Lesend“) als Testpersonen und mit
+  anschließendem Aufräumen. Echte Personen werden dabei nie verändert.
 - Andere echte Gruppen und echte Personendaten werden nie verändert. Lesen ist erlaubt, von
   echten Personen werden höchstens Anzahlen genannt, keine Namen (außer der Inhaber fragt
   ausdrücklich danach).
-- Hat der API-Benutzer vorübergehend weitergehende Rechte (z. B. „Berechtigungen verwalten“),
-  gilt das nicht als Erlaubnis zu schreiben; der Inhaber nimmt sie danach wieder zurück.
+- Dass der API-Benutzer Rechte hat (auch weitgehende wie „Berechtigungen verwalten“), ist keine
+  Erlaubnis zu schreiben. Der Inhaber entzieht sie regelmäßig.
 
 ## Bezeichnungen
 - Produktname immer „CT“, nie „ChurchTools“ (auch nicht in Dateinamen).
