@@ -55,19 +55,14 @@
         <p id="jHinweisMonat" class="fehler hidden">
           Der Jahreslauf ist für Mitte Januar vorgesehen. Er lässt sich trotzdem ausführen.
         </p>
-        <p id="jStichtag" class="hinweis">
-          Altersgrenze: In CT in der Regel der Gruppe „FZ erforderlich“ die Bedingung auf
-          <b>Geburtstag ≤ <span id="jStichtagDatum"></span></b> setzen (heute vor 14 Jahren). Das
-          kann nur ein Admin. Wer danach 14 wird, kommt mit dem nächsten Jahreslauf dazu.
-        </p>
         <p class="klein">
-          Personen aus Schritt 4 („FZ eingesehen“), deren Führungszeugnis spätestens in diesem
+          Personen aus Schritt 5 („eingesehen“), deren Führungszeugnis spätestens in diesem
           Jahr abläuft, sind vorausgewählt. Personen ohne eingetragenes Jahr stehen ebenfalls in
-          der Liste, sind aber nicht vorausgewählt. Die ausgewählten Personen werden aus „FZ
-          eingesehen“ entfernt; CT trägt sie danach automatisch in „FZ fällig“ ein (spätestens
+          der Liste, sind aber nicht vorausgewählt. Die ausgewählten Personen werden aus „Schritt 5
+          eingesehen“ entfernt; CT trägt sie danach automatisch in „Schritt 2 fällig“ ein (spätestens
           am nächsten Tag). Das eingetragene Jahr bleibt stehen.
         </p>
-        <p id="jLeer" class="hidden">Zurzeit läuft bei niemandem in „FZ eingesehen“ das Führungszeugnis ab.</p>
+        <p id="jLeer" class="hidden">Zurzeit läuft bei niemandem in „Schritt 5 eingesehen“ das Führungszeugnis ab.</p>
         <table id="jTabelle">
           <thead>
             <tr>
@@ -135,7 +130,7 @@
           <div id="bVorschau" class="vorschau"></div>
           <p class="klein">
             Die Mail geht über CT an die Person, die Bescheinigung als Anhang. Erst wenn CT den
-            Versand bestätigt, steht die Person in Schritt 3.
+            Versand bestätigt, steht die Person in Schritt 4.
           </p>
           <button id="bSenden" type="button">Senden</button>
           <button id="bAbbrechen" type="button" class="zweitrangig">Abbrechen</button>
@@ -151,7 +146,7 @@
               <th>Jahr letztes FZ</th>
               <th>gültig bis</th>
               <th
-                title="Wird automatisch ermittelt: läuft ab, abgelaufen, wartet lange, in mehreren Schritten, nicht in FZ erforderlich."
+                title="Wird automatisch ermittelt: läuft ab, abgelaufen, wartet lange, in mehreren Schritten, nicht in Schritt 1."
               >
                 Auffälligkeiten
               </th>

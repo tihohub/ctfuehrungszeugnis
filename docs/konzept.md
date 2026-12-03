@@ -49,7 +49,7 @@ Grundlage ist die Abstimmung mit Annette (Gemeindebüro) am 26.11.2026.
 | Ausscheiden | Wer aus „KJF aktuell“ ausscheidet, wird aus allen FZ-Gruppen entfernt. |
 | Datum | Gespeichert wird nur das **Jahr** im vorhandenen Personenfeld „Jahr letztes Führungszeugnis“. |
 | Jahreslauf | Einmal im Jahr an einem **Montag Mitte Januar**, zusammen mit dem Präventionstraining (mit Marius abgestimmt). Zeugnisse, die im laufenden Jahr ablaufen, werden vorgezogen. |
-| Altersgrenze 14 | Die Regel von Stufe 1 bekommt die Bedingung **„Geburtstag ≤ Stichtag“** (Tag des Jahreslaufs minus 14 Jahre). Ein Admin stellt den Stichtag einmal im Jahr beim Jahreslauf von Hand nach; die Extension zeigt das richtige Datum an. Wer unterjährig 14 wird, kommt erst mit dem nächsten Jahreslauf dazu (abgestimmt am 01.12.2026). CT kennt keinen relativen Altersfilter. |
+| Altersgrenze 14 | Die Regel von Stufe 1 filtert die Mitglieder von 331 mit **„Geburtsdatum ist früher als heute vor 14 Jahren“**. CT prüft das bei jedem Regellauf, also täglich: Wer 14 wird, kommt am nächsten Tag in Stufe 1 und damit in „fällig“ (abgestimmt am 03.12.2026). Gespeichert wird das als `person.birthday < "-14 years"`. **Achtung:** Personen ohne Geburtsdatum erfüllen die Bedingung nicht und landen nicht in Stufe 1. |
 | Mailtext | **Ein** Text für alle, mit Hinweisen für RLP **und** Hessen sowie dem Hinweis, dass auch der EC West an die Erneuerung erinnert. |
 | Bescheinigung | Die Extension verschickt die Mail **mit dem passenden PDF**. Annette wählt das PDF aus. |
 
@@ -72,19 +72,19 @@ flowchart LR
 
 ## 5. Gruppen
 
-Alle neuen Gruppen bekommen das Präfix **„KJF FZ“**, damit sie neben „KJF Präventionstraining …“ einsortiert werden. Gruppentyp und Sichtbarkeit wie bei den Präventionsgruppen: versteckt, nur für Berechtigte sichtbar.
+Alle Gruppen heißen **„FZ Schritt <Nummer> …“**, die Nummer entspricht dem Schritt in der Extension. Gruppentyp und Sichtbarkeit wie bei den Präventionsgruppen: versteckt, nur für Berechtigte sichtbar.
 
 | Stufe | Gruppe | Befüllung | Entfernung |
 |---|---|---|---|
-| 1 | **KJF FZ erforderlich** | dynamisch: Mitglied in 331 (Rollenauswahl wie bei 2249) **und** Geburtstag ≤ Stichtag (siehe 3, Altersgrenze) | dynamisch: nicht mehr in 331 |
-| 2 | **KJF FZ fällig** | dynamisch: in Stufe 1 **und nicht** in Stufe 3, 4, 4.1, 5 oder 6 | dynamisch: sobald die Bedingung nicht mehr erfüllt ist |
-| 3 | **KJF FZ bei EC West gemeldet** | manuell (Annette bzw. Extension) | dynamisch: wenn in Stufe 4, 4.1, 5 oder 6 **oder** nicht mehr in Stufe 1 |
-| 4 | **KJF FZ Bescheinigung an MA gesendet** | manuell (Extension nach Mailversand) | dynamisch: wenn in Stufe 4.1 oder 5 **oder** nicht mehr in Stufe 1 |
-| 4.1 | **KJF FZ wurde beantragt** | manuell (Extension: „Antrag gestellt“, wenn der MA den Antrag bestätigt hat) | dynamisch: wenn in Stufe 5 **oder** nicht mehr in Stufe 1 |
-| 6 | **KJF FZ nachfassen** | Routine in Stufe 4 nach der 2. Erinnerung (die Person bleibt zusätzlich in Stufe 4) | dynamisch: wenn in Stufe 4.1 oder 5 **oder** nicht mehr in Stufe 1 |
+| 1 | **FZ Schritt 1 erforderlich** (2392) | dynamisch: Mitglied in 331 „Kinder Jugend und Familie – aktuelle Leiter+MA“ **und** Geburtsdatum früher als „heute vor 14 Jahren“ (siehe 3, Altersgrenze) | dynamisch: nicht mehr in 331 oder noch nicht 14 |
+| 2 | **FZ Schritt 2 fällig** (2419) | dynamisch: in Stufe 1 **und nicht** in Stufe 3, 4, 4.1, 4.2 oder 5 | dynamisch: sobald die Bedingung nicht mehr erfüllt ist |
+| 3 | **FZ Schritt 3 bei EC West gemeldet** (2398) | manuell (Annette bzw. Extension) | dynamisch: wenn in Stufe 4, 4.1, 4.2 oder 5 **oder** nicht mehr in Stufe 1 |
+| 4 | **FZ Schritt 4 Bescheinigung gesendet** (2434) | manuell (Extension nach Mailversand) | dynamisch: wenn in Stufe 4.1 oder 5 **oder** nicht mehr in Stufe 1 |
+| 4.1 | **FZ Schritt 4.1 beantragt** (2428) | manuell (Extension: „Antrag gestellt“, wenn der MA den Antrag bestätigt hat) | dynamisch: wenn in Stufe 5 **oder** nicht mehr in Stufe 1 |
+| 4.2 | **FZ Schritt 4.2 nachfassen** (2425) | Routine in Stufe 4 nach der 2. Erinnerung (die Person bleibt zusätzlich in Stufe 4) | dynamisch: wenn in Stufe 4.1 oder 5 **oder** nicht mehr in Stufe 1 |
+| 5 | **FZ Schritt 5 eingesehen** (2431) | manuell (Annette bzw. Extension) | dynamisch: nicht mehr in Stufe 1; im Jahreslauf über die Extension |
 
-In der Extension heißen die Stufen „Schritt 1“ (2) bis „Schritt 4“ (5), dazu „Schritt 3a“ (4.1) und „Schritt 3b“ (6). Steht jemand in 4 und 6, zeigt die Extension „3b nachfassen“.
-| 5 | **KJF FZ eingesehen** | manuell (Annette bzw. Extension) | dynamisch: nicht mehr in Stufe 1; im Jahreslauf über die Extension |
+Die Gruppen sind die früheren TEST-Gruppen, am 03.12.2026 umbenannt (IDs unverändert). Die Extension zeigt dieselben Nummern wie die Gruppennamen („Schritt 4.1 · beantragt“). Intern heißt Stufe 4.2 in der Extension weiterhin `6`. Steht jemand in 4 und 4.2, zeigt die Extension „4.2 nachfassen“.
 
 Technische Hinweise zu den Gruppenregeln (automatische Mitgliedschaft):
 - Das automatische Entfernen in den Stufen 3–5 nutzt dasselbe Muster wie die bestehende Gruppe „KJF Präventionstraining Frist verstrichen“ (2264). Die Gruppe ist dynamisch, entfernt aber nur vorhandene Mitglieder, auf die die Regel zutrifft, und fügt niemanden hinzu.
@@ -137,9 +137,8 @@ Grundregel beim Weiterschieben: **zuerst** in die neue Stufe aufnehmen, **dann**
 1. Knopf **„Jahreslauf“**: Die Extension listet alle aus Stufe 5 (und Stufe 1) mit *Jahr letztes FZ ≤ aktuelles Jahr − 5*. Das sind die Zeugnisse, die spätestens im laufenden Jahr ablaufen. Sie sind vorausgewählt.
 2. Personen in Stufe 5 **ohne** eingetragenes Jahr stehen ebenfalls in der Liste, sind aber nicht vorausgewählt; Annette entscheidet einzeln.
 3. Der Jahreslauf ist jederzeit möglich; außerhalb von Januar zeigt die Extension einen Hinweis.
-4. **Altersgrenze:** Die Extension zeigt den neuen Stichtag (heute vor 14 Jahren). Ein Admin trägt ihn in CT in der Regel von Stufe 1 ein („Geburtstag ≤ Stichtag“). Wer dadurch neu dazukommt, landet automatisch in Stufe 2. Die Extension kann die Regel nicht lesen und deshalb nicht prüfen, ob sie angepasst ist.
-5. Annette prüft die Liste und bestätigt (Rückfrage mit Namen). Die Extension liest den Stand in CT neu und entfernt nur Personen, die die Bedingung dann noch erfüllen.
-6. Die Personen werden aus Stufe 5 entfernt und landen automatisch in Stufe 2 („fällig“), spätestens beim nächsten täglichen Lauf; die Extension zeigt sie sofort als fällig. Damit startet die normale Kette. Das FZ-Jahr bleibt stehen, bis das neue Zeugnis eingesehen ist.
+4. Annette prüft die Liste und bestätigt (Rückfrage mit Namen). Die Extension liest den Stand in CT neu und entfernt nur Personen, die die Bedingung dann noch erfüllen.
+5. Die Personen werden aus Stufe 5 entfernt und landen automatisch in Stufe 2 („fällig“), spätestens beim nächsten täglichen Lauf; die Extension zeigt sie sofort als fällig. Damit startet die normale Kette. Das FZ-Jahr bleibt stehen, bis das neue Zeugnis eingesehen ist.
 
 ### 8.4 Übernahme der Altdaten (einmalig)
 - Quellen:
@@ -196,6 +195,8 @@ Das Personenfeld „Jahr letztes FZ“ hat Sicherheitsstufe 3. Wer es per Extens
    | TEST 6 FZ nachfassen | 2425 | durch Routine in TEST 4, entfernt dynamisch |
    | TEST 5 KJF FZ eingesehen | 2431 | manuell, entfernt dynamisch (ersetzt 2404, am 02.12.2026 neu angelegt) |
 
+   Am 03.12.2026 wurden diese Gruppen in die endgültigen Namen „FZ Schritt 1 erforderlich“ bis „FZ Schritt 5 eingesehen“ umbenannt (siehe 5); ihre automatische Mitgliedschaft steht bis zum Start auf „manuell“. TEST 0 entfällt, Stufe 1 zieht künftig aus 331.
+
    Die dynamischen Regeln entsprechen Abschnitt 5, nur mit TEST 0 statt 331.
 
    **Test der Gruppenkette ✅ (27.11.2026)** mit einer Testperson, jeweils mit manuellem Auslösen der Regeln:
@@ -211,7 +212,7 @@ Das Personenfeld „Jahr letztes FZ“ hat Sicherheitsstufe 3. Wer es per Extens
 2. **Extension entwickeln** und gegen die Testgruppen testen: Übersicht, Stufenwechsel, Mailversand mit PDF an eine eigene Testadresse.
 3. **Routinen einzeln einschalten** und testen.
 4. **Echte Gruppen anlegen.** Die Routine in Stufe 2 bleibt **ausgeschaltet**.
-5. **Altdaten übernehmen** (8.4). Erst danach ist Stufe 2 klein und aussagekräftig.
+5. **Altdaten übernehmen** (8.4). Erst danach ist Stufe 2 klein und aussagekräftig. **Während der Übernahme muss die Danke-Mail-Routine in Stufe 5 ausgeschaltet sein**, sonst bekommen alle übernommenen Personen auf einmal eine Danke-Mail.
 6. **Routinen aktivieren** und mit Annette den ersten echten Fall begleiten.
 7. **Jahreslauf** im Januar mit der Extension, alternativ noch nach dem bisherigen Verfahren.
 8. Nach einer Übergangszeit die alten Gruppen 2308 und 2319 archivieren und die Tags „Führungszeugnis XX“ entfernen.

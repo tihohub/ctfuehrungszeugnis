@@ -77,8 +77,8 @@ test("Hinweise: mehrere Schritte, nicht in Stufe 1; nur Stufe 1 wird als „fäl
   );
   const nach = Object.fromEntries(z.map((r) => [r.personId, r]));
   assert.equal(nach[1].stufe, 4); // höchste Stufe gilt als aktuell
-  assert.match(nach[1].hinweise.join(), /mehreren Schritten: 2, 3/);
-  assert.match(nach[2].hinweise.join(), /nicht in „FZ erforderlich“/);
+  assert.match(nach[1].hinweise.join(), /mehreren Schritten: 3, 4/);
+  assert.match(nach[2].hinweise.join(), /nicht in „Schritt 1 erforderlich“/);
   assert.equal(nach[3].stufe, null);
   assert.equal(nach[3].anzeigeStufe, 2); // nur in Stufe 1 → als „fällig“ angezeigt
   assert.equal(nach[3].wartetAufLauf, true);
@@ -187,9 +187,9 @@ test("Mailvorlagen: geschrieben wird nur in den Ordner „Mailvorlagen“", () =
   vorlagePruefen({ name: "n", betreff: "b", text: "t" });
 });
 
-test("Schritt-Nummern: Stufe 2–5 heißen Schritt 1–4, 4.1 und 6 heißen 3a und 3b", () => {
+test("Schritt-Nummern wie in den Gruppennamen in CT: 1–5, dazu 4.1 und 4.2", () => {
   const { schrittNr } = new Function(code + "\nreturn { schrittNr };")();
-  assert.deepEqual([1, 2, 3, 4, 41, 6, 5].map((n) => schrittNr(E, n)), [null, "1", "2", "3", "3a", "3b", "4"]);
+  assert.deepEqual([1, 2, 3, 4, 41, 6, 5].map((n) => schrittNr(E, n)), ["1", "2", "3", "4", "4.1", "4.2", "5"]);
 });
 
 test("Jahreslauf: Liste, Vorauswahl und Schutz", () => {
@@ -213,10 +213,10 @@ test("Jahreslauf: Liste, Vorauswahl und Schutz", () => {
   const nach = Object.fromEntries(z.map((r) => [r.personId, r]));
   assert.equal(jahreslaufGruppe(E, nach[1]), 2431);
   assert.equal(jahreslaufGruppe(E, nach[4]), 2431);
-  assert.throws(() => jahreslaufGruppe(E, nach[3]), /nicht aus „FZ eingesehen“ entfernt/);
-  assert.throws(() => jahreslaufGruppe(E, nach[5]), /nicht aus „FZ eingesehen“ entfernt/);
-  assert.throws(() => jahreslaufGruppe(E, nach[6]), /nicht aus „FZ eingesehen“ entfernt/);
-  assert.throws(() => jahreslaufGruppe(E, undefined), /nicht aus „FZ eingesehen“ entfernt/);
+  assert.throws(() => jahreslaufGruppe(E, nach[3]), /nicht aus „Schritt 5 eingesehen“ entfernt/);
+  assert.throws(() => jahreslaufGruppe(E, nach[5]), /nicht aus „Schritt 5 eingesehen“ entfernt/);
+  assert.throws(() => jahreslaufGruppe(E, nach[6]), /nicht aus „Schritt 5 eingesehen“ entfernt/);
+  assert.throws(() => jahreslaufGruppe(E, undefined), /nicht aus „Schritt 5 eingesehen“ entfernt/);
   // Das allgemeine Entfernen aus Stufe 5 bleibt gesperrt
   assert.throws(() => entfernGruppe(E, 5), /nicht entfernt/);
 });
@@ -240,7 +240,7 @@ test("Antrag gestellt (4.1) und nachfassen (6): Anzeige, Aktionen und Schutz", (
   assert.equal(nach[1].wartetLange, false);
   // 6 + 4.1 wäre ungewöhnlich: „Antrag gestellt“ hat den höheren Rang, mit Hinweis
   assert.equal(nach[2].stufe, 41);
-  assert.match(nach[2].hinweise.join(), /mehreren Schritten: 3b, 3a/);
+  assert.match(nach[2].hinweise.join(), /mehreren Schritten: 4.2, 4.1/);
   // Sortierung nach Ablauf: 3 vor 3b vor 3a
   assert.deepEqual(z.map((r) => r.personId), [3, 1, 2]);
 
@@ -254,12 +254,4 @@ test("Antrag gestellt (4.1) und nachfassen (6): Anzeige, Aktionen und Schutz", (
   assert.equal(entfernGruppe(E, 41), 2428);
   assert.equal(entfernGruppe(E, 6), 2425);
   assert.throws(() => entfernGruppe(E, 1), /nicht entfernt/);
-});
-
-test("Altersgrenze: Stichtag ist heute vor 14 Jahren (29.02. → 28.02.)", () => {
-  const { stichtag14 } = new Function(code + "\nreturn { stichtag14 };")();
-  assert.equal(stichtag14("2027-01-18"), "18.01.2013");
-  assert.equal(stichtag14("2026-12-01"), "01.12.2012");
-  assert.equal(stichtag14("2028-02-29"), "28.02.2014");
-  assert.equal(stichtag14("2026-02-28"), "28.02.2012");
 });
