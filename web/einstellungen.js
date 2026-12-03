@@ -5,7 +5,7 @@
 
 const EINSTELLUNGEN = {
   // true, solange die TEST-Gruppen eingetragen sind (zeigt einen Hinweis in der Oberfläche)
-  test: true,
+  test: false,
 
   // Stufe 1 ist der Gesamtbestand. Die übrigen Stufen bilden den Prozessschritt ab; jede Person
   // ist dort in genau einer Gruppe. Ausnahme: Nach der 2. Erinnerung nimmt die Routine in CT
