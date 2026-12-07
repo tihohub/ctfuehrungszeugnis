@@ -120,6 +120,14 @@ test("Übersicht: Zähler, Zeilen, Hinweise; nur lesende Anfragen", async () => 
     links,
     [2392, 2419, 2398, 2434, 2428, 2425, 2431].map((id) => [`/groups/${id}`, "_blank", "Gruppe in CT öffnen"]),
   );
+  // „fällig“ ist rot hinterlegt, weil dort Personen stehen; die anderen Felder nicht
+  assert.deepEqual(
+    await page.locator("#ctfz .zaehler-knopf.rot").evaluateAll((bs) => bs.map((b) => b.dataset.stufe)),
+    ["2"],
+  );
+  const faellig = page.locator('#ctfz .zaehler-knopf[data-stufe="2"]');
+  assert.equal(await faellig.evaluate((b) => getComputedStyle(b).backgroundColor), "rgb(255, 235, 233)");
+  assert.equal(await faellig.evaluate((b) => getComputedStyle(b).borderTopColor), "rgb(207, 34, 46)");
   // „alle anzeigen“ ist gewählt und hervorgehoben
   assert.deepEqual(
     await page.locator("#ctfz .zaehler-knopf.aktiv").evaluateAll((bs) => bs.map((b) => b.dataset.stufe)),
@@ -194,6 +202,10 @@ test("Filter: Stufe, wartet lange, läuft ab, ohne Jahr, Suche, Zählerknopf", a
   // Felix steht nur in Stufe 1 und wird deshalb unter „fällig“ angezeigt
   assert.deepEqual(await namen(), ["Neu, Clara", "Ohne, Felix"]);
   assert.equal(await page.locator('#ctfz .zaehler-knopf.aktiv').getAttribute("data-stufe"), "2");
+  // Ausgewählt bleibt „fällig“ rot hinterlegt, der Rahmen wird blau
+  const faellig = page.locator('#ctfz .zaehler-knopf[data-stufe="2"]');
+  assert.equal(await faellig.evaluate((b) => getComputedStyle(b).backgroundColor), "rgb(255, 235, 233)");
+  assert.equal(await faellig.evaluate((b) => getComputedStyle(b).borderTopColor), "rgb(9, 105, 218)");
 });
 
 test("Wechsel des Schritts hebt die Auswahl auf", async () => {
