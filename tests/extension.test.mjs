@@ -120,14 +120,16 @@ test("Übersicht: Zähler, Zeilen, Hinweise; nur lesende Anfragen", async () => 
     links,
     [2392, 2419, 2398, 2434, 2428, 2425, 2431].map((id) => [`/groups/${id}`, "_blank", "Gruppe in CT öffnen"]),
   );
-  // „fällig“ ist rot hinterlegt, weil dort Personen stehen; die anderen Felder nicht
+  // „fällig“ und „nachfassen“ sind rot hinterlegt, weil dort Personen stehen; die anderen Felder nicht
   assert.deepEqual(
     await page.locator("#ctfz .zaehler-knopf.rot").evaluateAll((bs) => bs.map((b) => b.dataset.stufe)),
-    ["2"],
+    ["2", "6"],
   );
-  const faellig = page.locator('#ctfz .zaehler-knopf[data-stufe="2"]');
-  assert.equal(await faellig.evaluate((b) => getComputedStyle(b).backgroundColor), "rgb(255, 235, 233)");
-  assert.equal(await faellig.evaluate((b) => getComputedStyle(b).borderTopColor), "rgb(207, 34, 46)");
+  for (const stufe of ["2", "6"]) {
+    const knopf = page.locator(`#ctfz .zaehler-knopf[data-stufe="${stufe}"]`);
+    assert.equal(await knopf.evaluate((b) => getComputedStyle(b).backgroundColor), "rgb(255, 235, 233)");
+    assert.equal(await knopf.evaluate((b) => getComputedStyle(b).borderTopColor), "rgb(207, 34, 46)");
+  }
   // „alle anzeigen“ ist gewählt und hervorgehoben
   assert.deepEqual(
     await page.locator("#ctfz .zaehler-knopf.aktiv").evaluateAll((bs) => bs.map((b) => b.dataset.stufe)),

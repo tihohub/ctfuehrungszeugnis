@@ -84,8 +84,9 @@ function zeigeZaehler() {
   box.replaceChildren();
   const gewaehlt = $("filterStufe").value;
   const knopf = (wert, gruppeId, zeile1, zeile2, anzahl) => {
-    // „fällig“ (Stufe 2) ist rot hinterlegt, sobald dort jemand steht (wie im Präventionstraining)
-    const rot = wert === "2" && anzahl > 0;
+    // „fällig“ (Stufe 2) und „nachfassen“ (Stufe 6, Schritt 4.2) sind rot hinterlegt, sobald dort
+    // jemand steht (wie im Präventionstraining)
+    const rot = (wert === "2" || wert === "6") && anzahl > 0;
     const b = el("button", {
       type: "button",
       class: "zaehler-knopf" + (rot ? " rot" : "") + (wert === gewaehlt ? " aktiv" : ""),
