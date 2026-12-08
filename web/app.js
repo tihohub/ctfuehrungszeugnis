@@ -599,7 +599,7 @@ async function regelnAusfuehren() {
     let text = `Automatische Mitgliedschaften gestartet: ${e.gestartet.length} von ${stufen.length} Gruppen.`;
     if (e.fehler.length) text += ` Fehler: ${e.fehler.map((f) => `${schrittName(f.stufe)}: ${f.text}`).join(" · ")}`;
     if (e.fehler.some((f) => f.text.startsWith("keine Berechtigung")))
-      text += " Dafür braucht es in CT das Recht „Berechtigungen verwalten“.";
+      text += " Meist fehlt dann in CT das Recht „Berechtigungen verwalten“ (CT nennt den Grund in der Meldung davor).";
     if (nichtLesbar.length) text += ` Nicht lesbar: ${nichtLesbar.join(" · ")}`;
     meldung(text, e.fehler.length > 0 || nichtLesbar.length > 0);
   } catch (err) {
