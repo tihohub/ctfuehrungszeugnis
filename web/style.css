@@ -356,18 +356,18 @@ button.zweitrangig.aktiv {
 
 /* Pfeil zum Aufklappen der Gruppen, die das FZ erforderlich machen */
 td.pfeilzelle {
-  width: 1em;
-  padding-left: 0;
-  padding-right: 0;
+  width: 32px;
 }
 
+/* Größe und Farbe wie in der Extension Präventionstraining */
 button.pfeil {
   background: none;
   border: none;
   padding: 0 4px;
   cursor: pointer;
-  color: #57606a;
-  font-size: 0.9em;
+  color: #0969da;
+  font-size: 22px;
+  line-height: 1;
 }
 
 button.pfeil::before {

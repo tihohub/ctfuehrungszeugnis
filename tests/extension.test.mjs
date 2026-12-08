@@ -859,6 +859,8 @@ test("Pfeil: Gruppen, die das FZ erforderlich machen; erst beim Aufklappen geles
   const anna = page.locator('#ctfz tr[data-person="1"]');
   assert.equal(await anna.locator("td:nth-child(1) input.wahl").count(), 1);
   assert.equal(await anna.locator("td:nth-child(2) button.pfeil").count(), 1);
+  // Größe wie in der Extension Präventionstraining
+  assert.equal(await anna.locator("button.pfeil").evaluate((b) => getComputedStyle(b).fontSize), "22px");
   assert.equal(await anna.locator("td:nth-child(3)").innerText(), "Aktuell, Anna");
 
   await anna.locator("button.pfeil").click();
