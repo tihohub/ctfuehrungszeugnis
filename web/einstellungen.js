@@ -35,6 +35,9 @@ const EINSTELLUNGEN = {
   // Ab so vielen Tagen in Stufe 3 oder 4 gilt eine Person als „wartet lange“
   warteTage: 28,
 
+  // Pause zwischen zwei Gruppen beim Knopf „Starte alle autom. Gruppenmitgliedschaften“
+  regelPauseSekunden: 3,
+
   // Kürzel der Extension in CT (für den Datenspeicher der Extension)
   extensionKuerzel: "fuehrungszeugnis",
 

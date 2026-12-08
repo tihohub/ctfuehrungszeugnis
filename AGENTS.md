@@ -67,9 +67,14 @@ Führungszeugnisse (FZ) für Mitarbeitende im Bereich Kinder, Jugend und Familie
   - der Mailversand an Mitglieder der FZ-Gruppen, inkl. Hochladen der Bescheinigung als
     Mail-Anhang (wie beim Schreiben einer Mail in der CT-Oberfläche),
   - die Mailvorlagen: Einträge im Ordner „Mailvorlagen“ (Kürzel `mailvorlagen`) des
-    Datenspeichers der Extension in CT; dazu einmalig das Anlegen dieses Ordners.
+    Datenspeichers der Extension in CT; dazu einmalig das Anlegen dieses Ordners,
+  - das sofortige Starten der automatischen Gruppenmitgliedschaft (Regeln) der FZ-Gruppen per
+    Knopf „Starte alle autom. Gruppenmitgliedschaften“: nur Gruppen der eingestellten Stufen mit
+    aktiver Regel, je Gruppe `POST /dynamicgroups/<id>/refresh`, in der Reihenfolge der Kette mit
+    3 Sekunden Pause (wie im Präventionstraining; mit dem Inhaber abgestimmt am 08.12.2026). Nie
+    `POST /dynamicgroups/refresh` (läuft für alle Gruppen der Instanz).
   Diese Grenzen sind zusätzlich im Code abgesichert (`schreibGruppe`, `entfernGruppe`,
-  `jahreslaufGruppe`, `vorlagenPfad` in `web/ct-daten.js`). Jede weitere ändernde Funktion muss vorher mit dem Inhaber besprochen
+  `jahreslaufGruppe`, `vorlagenPfad`, `regelGruppe` in `web/ct-daten.js`). Jede weitere ändernde Funktion muss vorher mit dem Inhaber besprochen
   werden.
 - Vor jeder Änderung fragt die Extension mit den Namen der betroffenen Personen nach.
 - Schreibende Anfragen schicken das CSRF-Token von CT (`/csrftoken`) mit.
