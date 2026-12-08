@@ -89,9 +89,9 @@ Führungszeugnisse (FZ) für Mitarbeitende im Bereich Kinder, Jugend und Familie
   Testpersonen frei angelegt, geändert und gelöscht werden; Go des Inhabers für den jeweiligen
   Test wie sonst auch. Die Gruppen-IDs der Testinstanz stehen in `web/einstellungen.js` unter
   `TESTINSTANZ`; läuft die Extension dort, nimmt sie automatisch diese IDs und zeigt
-  „Testinstanz“. Dasselbe ZIP funktioniert also in beiden Instanzen. In der Testinstanz gibt es
-  die Gruppe „TEST KJF Mitarbeitende für FZ“ (Ersatz für 331) mit erfundenen Testpersonen
-  (Adressen `…@example.com`).
+  „Testinstanz“. Dasselbe ZIP funktioniert also in beiden Instanzen. In der Testinstanz ersetzt
+  „TEST KJF aktuelle Leiter+MA“ (16, dynamisch aus Untergruppen) die Gruppe 331; darin
+  erfundene Testpersonen (Adressen `…@example.com`).
 - **Echte Instanz `mainzer-stadtmission.church.tools`:** Die FZ-Gruppen „FZ Schritt 1
   erforderlich“ bis „FZ Schritt 5 eingesehen“ (IDs in `web/einstellungen.js`, Obergruppe
   „Verwaltung der Führungszeugnisse“) sind seit dem 03.12.2026 in Betrieb und enthalten echte

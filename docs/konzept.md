@@ -181,9 +181,10 @@ Das Personenfeld „Jahr letztes FZ“ hat Sicherheitsstufe 3. Wer es per Extens
 
 **Testinstanz `stami-test.church.tools`** (aufgebaut am 03.12.2026 über die Schnittstelle, wie die echte Instanz):
 - Personenfeld „Jahr letztes Führungszeugnis“ (Zahl, Sicherheitsstufe 3).
-- „Verwaltung der Führungszeugnisse“ mit den 7 Gruppen „FZ Schritt 1 erforderlich“ (49) bis „FZ Schritt 5 eingesehen“ (67); Regeln wie in der echten Instanz, Quelle für Schritt 1 ist „TEST KJF Mitarbeitende für FZ“ (46). Automatische Mitgliedschaft auf „manuell“: Regeln werden zum Testen von Hand ausgelöst.
+- „Verwaltung der Führungszeugnisse“ mit den 7 Gruppen „FZ Schritt 1 erforderlich“ (49) bis „FZ Schritt 5 eingesehen“ (67); Regeln wie in der echten Instanz, Quelle für Schritt 1 ist „TEST KJF aktuelle Leiter+MA“ (16), wie 331 dynamisch aus den Untergruppen „TEST Jungschar-MA“ (73), „TEST Kindergottesdienst-MA“ (70), „TEST Kinderwoche 2025-MA“ (79, archiviert) und „TEST Kinderwoche 2026-MA“ (76). Bis 08.12.2026 war es die manuelle Gruppe „TEST KJF Mitarbeitende für FZ“ (46, gelöscht). Automatische Mitgliedschaft auf „manuell“: Regeln werden zum Testen von Hand ausgelöst.
 - Routinen: Erinnerungen in Schritt 4 (2× 28 Tage, danach Schritt 4.2), Danke-Mail in Schritt 5.
-- Testpersonen (erfunden, `…@example.com`): Anna (FZ 2024), Ben (FZ 2019), Clara (ohne FZ), David (13 Jahre), Emil (ohne Geburtsdatum), Fiona (seit gestern 14). Belegt: Schritt 1 enthält Anna, Ben, Clara und Fiona – David und Emil nicht (Altersregel).
+- Testpersonen (erfunden, `…@example.com`): Anna (FZ 2024), Ben (FZ 2019), Clara (ohne FZ), David (13 Jahre), Emil (ohne Geburtsdatum), Fiona (seit gestern 14). Belegt: Schritt 1 enthält Anna, Ben, Clara und Fiona – David und Emil nicht (Altersregel). Seit 08.12.2026 sind sie Mitarbeiter in Jungschar (Anna, Ben), Kindergottesdienst (Clara, David) und Kinderwoche 2026 (Emil, Fiona).
+- Die Testpersonen des Präventionstrainings („Test-Aktuell“ usw.) haben seit 08.12.2026 Geburtsdaten und stehen über 16 ebenfalls in Schritt 1.
 
 
 1. **Testgruppen anlegen** ✅ (26.11.2026). Die Routinen sind zunächst ausgeschaltet.
