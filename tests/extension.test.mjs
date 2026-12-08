@@ -848,3 +848,55 @@ test("FZ eingesehen aus Schritt 3a: Jahr setzen, nach 4, aus 4.1 entfernen", asy
   assert.match(await zeileVon(page, 11), new RegExp(`Schritt 5 · eingesehen\\t.*\\t${J}\\t`));
   assert.deepEqual(errors, []);
 });
+
+// ---- Automatische Gruppenmitgliedschaften starten ----
+
+test("Autom. Gruppenmitgliedschaften: nur aktive Stufen-Gruppen, nacheinander mit Pause, danach neu laden", async () => {
+  const { page, errors } = await oeffnen();
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  await fetch(CT + "/_test/reset"); // Anfragen des ersten Ladens vergessen
+  let frage = "";
+  page.once("dialog", (d) => {
+    frage = d.message();
+    d.accept();
+  });
+  await page.click("#ctfz #btnRegeln");
+  const m = page.locator("#ctfz #meldung:not(.hidden)", { hasText: /^Automatische Mitgliedschaften gestartet/ });
+  await m.waitFor({ timeout: 15000 });
+  assert.equal(await m.textContent(), "Automatische Mitgliedschaften gestartet: 2 von 2 Gruppen.");
+  assert.match(frage, /Schritt 1 · erforderlich\n• Schritt 2 · fällig$/);
+  assert.match(frage, /3 Sekunden/);
+
+  const alle = await (await fetch(CT + "/_test/requests")).json();
+  const w = alle.filter((r) => r.method !== "GET");
+  assert.deepEqual(w.map((r) => [r.method, r.path]), [
+    ["POST", "/api/dynamicgroups/2392/refresh"],
+    ["POST", "/api/dynamicgroups/2419/refresh"],
+  ]);
+  assert.ok(w.every((r) => r.csrf === "csrf-test-token"));
+  // erst alle Gruppen geprüft, danach die Übersicht neu geladen
+  const iRefresh = alle.findIndex((r) => r.method === "POST");
+  assert.ok(alle.slice(0, iRefresh).every((r) => /^\/api\/(groups\/\d+|csrftoken)$/.test(r.path)));
+  assert.ok(alle.slice(alle.findLastIndex((r) => r.method === "POST")).some((r) => r.path.endsWith("/members")));
+  assert.equal(await page.locator("#ctfz #btnRegeln").isDisabled(), false);
+  assert.deepEqual(errors, []);
+});
+
+test("Autom. Gruppenmitgliedschaften: Abbrechen ändert nichts, fehlendes Recht wird erklärt", async () => {
+  const { page } = await oeffnen();
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  page.once("dialog", (d) => d.dismiss());
+  await page.click("#ctfz #btnRegeln");
+  await page.locator("#ctfz #meldung.hidden").waitFor({ state: "attached" });
+  assert.deepEqual(await schreibAnfragen(), []);
+
+  await fetch(CT + "/_test/regelrecht?an=0");
+  page.once("dialog", (d) => d.accept());
+  await page.click("#ctfz #btnRegeln");
+  const m = page.locator("#ctfz #meldung.fehlerhaft:not(.hidden)", { hasText: /gestartet/ });
+  await m.waitFor();
+  assert.match(await m.textContent(), /^Automatische Mitgliedschaften gestartet: 0 von 2 Gruppen\. Fehler: Schritt 1 · erforderlich: keine Berechtigung/);
+  assert.match(await m.textContent(), /Recht „Berechtigungen verwalten“/);
+  // nach dem ersten „keine Berechtigung“ wird abgebrochen
+  assert.deepEqual((await schreibAnfragen()).map((r) => r.path), ["/api/dynamicgroups/2392/refresh"]);
+});

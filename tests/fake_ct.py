@@ -18,6 +18,9 @@ Bescheinigung senden wie in CT (per Mitschnitt der CT-Oberfläche belegt): Anhan
 (POST /api/files/attachments/<Zahl>, Antwort mit Dateiname, ohne ID) und Mail senden
 (POST /?q=churchhome/ajax, func „sendEMailToPersonIds“, Antwort {status: "success"}).
 /_test/fzjahr?person=…&jahr=… ändert das FZ-Jahr einer Person (ohne jahr: leer).
+Automatische Mitgliedschaft: GET /api/groups/{id} liefert settings.dynamicGroupStatus (aktiv nur
+bei den Stufen 1 und 2). POST /api/dynamicgroups/{id}/refresh nimmt den Start an, ändert aber
+nichts (die Regeln werden nicht nachgeahmt); /_test/regelrecht?an=0 lässt ihn mit 403 scheitern.
 /_test/mails zeigt die gesendeten Mails, /_test/mailfehler lässt den nächsten Versand
 scheitern (wie CT mit {status: "error"}).
 
@@ -53,6 +56,7 @@ KUERZEL = "fuehrungszeugnis"
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css"}
 # Wie in web/einstellungen.js
 STUFE_GRUPPE = {1: 2392, 2: 2419, 3: 2398, 4: 2434, 41: 2428, 6: 2425, 5: 2431}
+REGEL_AKTIV = {2392, 2419}  # Gruppen mit aktiver automatischer Mitgliedschaft
 SEITENGROESSE = 3  # klein, damit das seitenweise Laden getestet wird
 CSRF = "csrf-test-token"
 FELD = "jahr_letztes_f_hrungszeugnis"
@@ -116,7 +120,7 @@ def speicher_anfang():
 
 
 SPEICHER = speicher_anfang()
-STATUS = {"mailfehler": False, "naechste_id": 500}
+STATUS = {"mailfehler": False, "naechste_id": 500, "regelrecht": True}
 ANFANG = copy.deepcopy((PERSONEN, MITGLIEDER))
 
 
@@ -131,7 +135,7 @@ def zuruecksetzen():
     SPEICHER.update(speicher_anfang())
     ENTFERNEN_GESPERRT.clear()
     ENTFERNEN_GESPERRT.add(4)
-    STATUS.update({"mailfehler": False, "naechste_id": 500})
+    STATUS.update({"mailfehler": False, "naechste_id": 500, "regelrecht": True})
 
 
 def mitglied(pid, seit, gid):
@@ -225,6 +229,9 @@ class Handler(BaseHTTPRequestHandler):
             jahr = qs.get("jahr", [""])[0]
             PERSONEN[int(qs["person"][0])] = (vn, nn, int(jahr) if jahr else None)
             return self._send(200, {"ok": True})
+        if path == "/_test/regelrecht":
+            STATUS["regelrecht"] = qs.get("an", ["1"])[0] == "1"
+            return self._send(200, {"ok": True})
         if path == "/_test/mailfehler":
             STATUS["mailfehler"] = True
             return self._send(200, {"ok": True})
@@ -241,6 +248,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(401, {"message": "Unauthorized"})
         if path == "/api/csrftoken":
             return self._send(200, {"data": CSRF})
+        m = re.fullmatch(r"/api/groups/(\d+)", path)
+        if m and int(m.group(1)) in STUFE_GRUPPE.values():
+            gid = int(m.group(1))
+            status = "active" if gid in REGEL_AKTIV else "manual"
+            return self._send(200, {"data": {"id": gid, "name": f"Gruppe {gid}",
+                                             "settings": {"dynamicGroupStatus": status}}})
         m = re.fullmatch(r"/api/groups/(\d+)/members", path)
         if m:
             gid = int(m.group(1))
@@ -411,6 +424,16 @@ class Handler(BaseHTTPRequestHandler):
         if not self._schreib_pruefung():
             return
         if self._speicher("POST", path, body):
+            return
+        m = re.fullmatch(r"/api/dynamicgroups/(\d+)/refresh", path)
+        if m:
+            if not STATUS["regelrecht"]:
+                return self._send(403, {"message": "Keine ausreichende Berechtigung",
+                                        "translatedMessage": "Berechtigungen verwalten fehlt"})
+            if int(m.group(1)) not in REGEL_AKTIV:
+                return self._send(400, {"message": "keine automatische Gruppe"})
+            self.send_response(204)
+            self.end_headers()
             return
         m = re.fullmatch(r"/api/files/attachments/(\d+)", path)
         if m:

@@ -566,6 +566,49 @@ async function jahreslaufStarten() {
   meldung(text, e.fehler.length > 0 || e.uebersprungen.length > 0);
 }
 
+// Automatische Gruppenmitgliedschaften aller Stufen-Gruppen sofort starten (sonst erst nachts),
+// danach die Übersicht neu laden
+async function regelnAusfuehren() {
+  meldung("Gruppen werden geprüft …");
+  $("btnRegeln").disabled = true;
+  try {
+    const { stufen, fehler: lesefehler } = await regelStufenLaden(EINSTELLUNGEN);
+    const nichtLesbar = lesefehler.map((f) => `${schrittName(f.stufe)}: ${f.text}`);
+    if (!stufen.length) {
+      meldung(
+        "Keine der FZ-Gruppen hat eine aktive automatische Mitgliedschaft." +
+          (nichtLesbar.length ? ` Nicht lesbar: ${nichtLesbar.join(" · ")}` : ""),
+        nichtLesbar.length > 0,
+      );
+      return;
+    }
+    const namen = stufen.map((nr) => "• " + schrittName(nr));
+    const frage =
+      "Automatische Gruppenmitgliedschaften jetzt starten? CT wendet die Regeln dieser Gruppen " +
+      `sofort an (sonst nachts) und nimmt dabei Personen auf oder entfernt sie. Zwischen den Gruppen ` +
+      `wartet die Extension ${EINSTELLUNGEN.regelPauseSekunden} Sekunden.`;
+    if (!confirm(`${frage}\n\n${namen.join("\n")}`)) {
+      meldung("");
+      return;
+    }
+    const e = await regelnStarten(EINSTELLUNGEN, stufen, (nr, i) =>
+      meldung(`Automatische Mitgliedschaft läuft: ${schrittName(nr)} (${i + 1} von ${stufen.length}) …`),
+    );
+    ansichtZeigen("uebersicht");
+    await laden();
+    let text = `Automatische Mitgliedschaften gestartet: ${e.gestartet.length} von ${stufen.length} Gruppen.`;
+    if (e.fehler.length) text += ` Fehler: ${e.fehler.map((f) => `${schrittName(f.stufe)}: ${f.text}`).join(" · ")}`;
+    if (e.fehler.some((f) => f.text.startsWith("keine Berechtigung")))
+      text += " Dafür braucht es in CT das Recht „Berechtigungen verwalten“.";
+    if (nichtLesbar.length) text += ` Nicht lesbar: ${nichtLesbar.join(" · ")}`;
+    meldung(text, e.fehler.length > 0 || nichtLesbar.length > 0);
+  } catch (err) {
+    meldung("Die automatischen Mitgliedschaften konnten nicht gestartet werden. " + err.message, true);
+  } finally {
+    $("btnRegeln").disabled = false;
+  }
+}
+
 function start() {
   $("version").textContent = VERSION.startsWith("__") ? "Entwicklungsversion" : VERSION;
   $("testHinweis").classList.toggle("hidden", !EINSTELLUNGEN.test);
@@ -595,6 +638,7 @@ function start() {
     ansichtZeigen("uebersicht");
   };
   $("btnUebersicht").addEventListener("click", zurUebersicht);
+  $("btnRegeln").addEventListener("click", regelnAusfuehren);
   $("btnGemeldet").addEventListener("click", gemeldet);
   $("btnEingesehen").addEventListener("click", eingesehen);
   $("btnAntrag").addEventListener("click", antrag);
