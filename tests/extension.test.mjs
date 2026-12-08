@@ -943,3 +943,11 @@ test("Autom. Gruppenmitgliedschaften: Abbrechen ändert nichts, fehlendes Recht 
   // nach dem ersten „keine Berechtigung“ wird abgebrochen
   assert.deepEqual((await schreibAnfragen()).map((r) => r.path), ["/api/dynamicgroups/2392/refresh"]);
 });
+
+test("Abstand zwischen „Gruppe in CT öffnen“ und der Filterzeile", async () => {
+  const { page } = await oeffnen();
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  const linkUnten = await page.locator("#ctfz .zaehler-feld .ct-link").first().evaluate((e) => e.getBoundingClientRect().bottom);
+  const filterOben = await page.locator("#ctfz .filter").evaluate((e) => e.getBoundingClientRect().top);
+  assert.ok(filterOben - linkUnten >= 20, `Abstand ${filterOben - linkUnten}px`);
+});
