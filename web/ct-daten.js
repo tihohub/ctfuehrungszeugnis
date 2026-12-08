@@ -4,7 +4,8 @@
 // und nutzt die Anmeldung des Nutzers in CT. Ein Login-Token ist nicht nötig.
 // Geändert werden nur: Aufnahme in die Stufen 3, 4, 4.1 und 5, Entfernen aus den Stufen 2, 3, 4,
 // 4.1 und 6 beim Weiterschieben, Entfernen aus Stufe 5 im Jahreslauf, das FZ-Personenfeld, der Mailversand mit Bescheinigung und die Mailvorlagen
-// im Ordner „Mailvorlagen“ des Datenspeichers der Extension (siehe AGENTS.md).
+// im Ordner „Mailvorlagen“ des Datenspeichers der Extension (siehe AGENTS.md). Außerdem startet
+// die Extension auf Knopfdruck die automatischen Gruppenmitgliedschaften der Stufen-Gruppen.
 
 // ---- Anfragen an CT ----
 
@@ -131,7 +132,7 @@ async function csrfToken() {
   return CSRF_TOKEN;
 }
 
-// Eine ändernde Anfrage (PUT, PATCH, DELETE) an die CT-API
+// Eine ändernde Anfrage (POST, PUT, PATCH, DELETE) an die CT-API
 async function ctSchreiben(method, path, body) {
   const headers = { Accept: "application/json" };
   if (method !== "DELETE") headers["Content-Type"] = "application/json";
@@ -417,6 +418,54 @@ async function inStufeAufnehmen(einstellungen, stufe, personId) {
   return ctSchreiben("PUT", `/groups/${gid}/members/${personId}`, {
     groupMemberStatus: "active",
   });
+}
+
+// ---- Automatische Gruppenmitgliedschaften (Regeln) sofort starten ----
+// CT wendet die Regeln sonst nur nachts an. POST /dynamicgroups/<id>/refresh startet sie für eine
+// Gruppe (CT verlangt dafür das Recht „Berechtigungen verwalten“). Nie POST /dynamicgroups/refresh
+// verwenden: das läuft für alle Gruppen der Instanz.
+
+// Schutz: Regeln werden nur für die Gruppen der eingestellten Stufen gestartet
+function regelGruppe(einstellungen, stufe) {
+  const s = einstellungen.stufen.find((x) => x.nr === stufe);
+  if (!s) throw new Error(`Stufe ${stufe} ist nicht eingestellt`);
+  return s.gruppeId;
+}
+
+// Stufen, deren Gruppe in CT eine aktive automatische Mitgliedschaft hat, in der Reihenfolge der
+// Kette (nach Rang). Ist eine Gruppe nicht lesbar, steht sie in „fehler“.
+async function regelStufenLaden(einstellungen) {
+  const stufen = [];
+  const fehler = [];
+  for (const s of [...einstellungen.stufen].sort((a, b) => a.rang - b.rang)) {
+    try {
+      const g = (await ctGet(`/groups/${regelGruppe(einstellungen, s.nr)}`)).data;
+      if (g?.settings?.dynamicGroupStatus === "active") stufen.push(s.nr);
+    } catch (e) {
+      fehler.push({ stufe: s.nr, text: e.message });
+    }
+  }
+  return { stufen, fehler };
+}
+
+// Startet die Regeln der Stufen nacheinander, mit einer Pause dazwischen (wie im
+// Präventionstraining). Fehlt die Berechtigung, wird abgebrochen (gilt für alle Gruppen).
+// fortschritt(stufe, i) meldet, welche Gruppe gerade dran ist.
+async function regelnStarten(einstellungen, stufen, fortschritt = () => {}) {
+  const gestartet = [];
+  const fehler = [];
+  for (let i = 0; i < stufen.length; i++) {
+    if (i > 0) await new Promise((r) => setTimeout(r, einstellungen.regelPauseSekunden * 1000));
+    fortschritt(stufen[i], i);
+    try {
+      await ctSchreiben("POST", `/dynamicgroups/${regelGruppe(einstellungen, stufen[i])}/refresh`, {});
+      gestartet.push(stufen[i]);
+    } catch (e) {
+      fehler.push({ stufe: stufen[i], text: e.message });
+      if (e.message.startsWith("keine Berechtigung")) break;
+    }
+  }
+  return { gestartet, fehler };
 }
 
 // Jahr des letzten Führungszeugnisses im Personenfeld setzen
