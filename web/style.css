@@ -353,3 +353,38 @@ button.zweitrangig.aktiv {
   border-color: #ff8182;
   color: #cf222e;
 }
+
+/* Pfeil zum Aufklappen der Gruppen, die das FZ erforderlich machen */
+td.pfeilzelle {
+  width: 1em;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+button.pfeil {
+  background: none;
+  border: none;
+  padding: 0 4px;
+  cursor: pointer;
+  color: #57606a;
+  font-size: 0.9em;
+}
+
+button.pfeil::before {
+  content: "▸";
+}
+
+button.pfeil.offen::before {
+  content: "▾";
+}
+
+tr.details td.fzgruppen {
+  background: #f6f8fa;
+  padding-left: 48px;
+  color: #57606a;
+}
+
+td.fzgruppen ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}

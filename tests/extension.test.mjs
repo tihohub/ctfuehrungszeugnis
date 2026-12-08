@@ -848,3 +848,44 @@ test("FZ eingesehen aus Schritt 3a: Jahr setzen, nach 4, aus 4.1 entfernen", asy
   assert.match(await zeileVon(page, 11), new RegExp(`Schritt 5 · eingesehen\\t.*\\t${J}\\t`));
   assert.deepEqual(errors, []);
 });
+
+test("Pfeil: Gruppen, die das FZ erforderlich machen; erst beim Aufklappen gelesen", async () => {
+  const { page, errors } = await oeffnen();
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  let reqs = await (await fetch(CT + "/_test/requests")).json();
+  assert.ok(!reqs.some((r) => /\/persons\/\d+\/groups|hierarchies/.test(r.path)));
+
+  // Der Pfeil steht zwischen Auswahlhäkchen und Name
+  const anna = page.locator('#ctfz tr[data-person="1"]');
+  assert.equal(await anna.locator("td:nth-child(1) input.wahl").count(), 1);
+  assert.equal(await anna.locator("td:nth-child(2) button.pfeil").count(), 1);
+  assert.equal(await anna.locator("td:nth-child(3)").innerText(), "Aktuell, Anna");
+
+  await anna.locator("button.pfeil").click();
+  const details = page.locator('#ctfz tr[data-details="1"]');
+  await details.locator("li").first().waitFor();
+  assert.equal(await anna.locator("button.pfeil").getAttribute("aria-expanded"), "true");
+  assert.deepEqual(await details.locator("li").allInnerTexts(), [
+    "Jungschar-MA (Leiter)",
+    "Kinderkirche Technik (Mitarbeiter)",
+  ]);
+  assert.equal(await details.locator("a").first().getAttribute("href"), "/groups/500");
+
+  // Person ohne KJF-Gruppe
+  await page.locator('#ctfz tr[data-person="6"] button.pfeil').click();
+  await page.locator('#ctfz tr[data-details="6"]').filter({ hasText: "keine Gruppe" }).waitFor();
+
+  // Zuklappen; erneutes Aufklappen liest nicht noch einmal (Schein-CT: 3 je Seite → 2 Seiten)
+  const annaGruppen = () =>
+    fetch(CT + "/_test/requests").then((r) => r.json()).then((rs) => rs.filter((r) => r.path === "/api/persons/1/groups").length);
+  assert.equal(await annaGruppen(), 2);
+  await anna.locator("button.pfeil").click();
+  assert.equal(await details.count(), 0);
+  await anna.locator("button.pfeil").click();
+  await details.locator("li").first().waitFor();
+  reqs = await (await fetch(CT + "/_test/requests")).json();
+  assert.deepEqual([...new Set(reqs.map((r) => r.method))], ["GET"]);
+  assert.equal(await annaGruppen(), 2);
+  assert.equal(reqs.filter((r) => r.path === "/api/groups/hierarchies").length, 1);
+  assert.deepEqual(errors, []);
+});

@@ -11,6 +11,8 @@ let VORLAGEN_GELADEN = Promise.resolve(); // läuft gerade ein Laden der Vorlage
 let V_BEARBEITET = null; // Vorlage, die gerade bearbeitet wird (null = neue)
 const VORLAGE_MERKEN = "ctfz-letzte-vorlage"; // zuletzt benutzte Vorlage (nur in diesem Browser)
 const AUSWAHL = new Set(); // ausgewählte Personen (IDs)
+const AUFGEKLAPPT = new Set(); // Personen, deren KJF-Gruppen gerade angezeigt werden (IDs)
+const FZ_GRUPPEN = new Map(); // geladene KJF-Gruppen je Person (ID → Liste)
 let ANSICHT = "uebersicht"; // "uebersicht", "vorlagen" oder "jahreslauf"
 let GELADEN = false; // wurden die Daten der Übersicht schon geladen?
 
@@ -159,10 +161,24 @@ function zeigeTabelle() {
     if (r.wartetLange) merkmale.unshift("wartet lange");
     if (r.abgelaufen) merkmale.unshift("abgelaufen");
     else if (r.laeuftAb) merkmale.unshift("läuft dieses Jahr ab");
+    const offen = AUFGEKLAPPT.has(r.personId);
+    const pfeil = el("button", {
+      type: "button",
+      class: "pfeil" + (offen ? " offen" : ""),
+      title: "Gruppen anzeigen, die das FZ erforderlich machen",
+      "aria-label": "Gruppen anzeigen, die das FZ erforderlich machen",
+      "aria-expanded": String(offen),
+    });
+    pfeil.addEventListener("click", () => {
+      if (AUFGEKLAPPT.has(r.personId)) AUFGEKLAPPT.delete(r.personId);
+      else AUFGEKLAPPT.add(r.personId);
+      zeigeTabelle();
+    });
     const tr = el(
       "tr",
       { "data-person": String(r.personId), class: r.hinweise.length ? "warnung" : "" },
       el("td", {}, wahl),
+      el("td", { class: "pfeilzelle" }, pfeil),
       el("td", {}, name),
       el("td", { text: schrittName(r.anzeigeStufe) }),
       el("td", { text: seit }),
@@ -171,9 +187,45 @@ function zeigeTabelle() {
       el("td", { text: merkmale.join(" · ") }),
     );
     tbody.append(tr);
+    if (offen) tbody.append(fzGruppenZeile(r));
   }
   $("anzahl").textContent = `${zeilen.length} von ${ZEILEN.length} Personen`;
   zeigeAuswahl();
+}
+
+// Aufgeklappte Zeile unter einer Person: Gruppen, die das FZ erforderlich machen.
+// Gelesen wird erst beim ersten Aufklappen (nur lesend).
+function fzGruppenZeile(r) {
+  const inhalt = el("td", { colspan: "8", class: "fzgruppen" });
+  const tr = el("tr", { class: "details", "data-details": String(r.personId) }, inhalt);
+  const zeigen = (liste) => {
+    if (!liste.length) {
+      inhalt.replaceChildren("FZ erforderlich wegen: keine Gruppe in „KJF aktuelle Leiter+MA“ gefunden");
+      return;
+    }
+    const ul = el("ul", {});
+    for (const g of liste) {
+      const name = g.url
+        ? el("a", { href: g.url, target: "_blank", rel: "noopener", text: g.name })
+        : g.name;
+      ul.append(el("li", {}, name, g.rolle ? ` (${g.rolle})` : ""));
+    }
+    inhalt.replaceChildren("FZ erforderlich wegen:", ul);
+  };
+  if (FZ_GRUPPEN.has(r.personId)) {
+    zeigen(FZ_GRUPPEN.get(r.personId));
+  } else {
+    inhalt.textContent = "Gruppen werden geladen …";
+    ladeFzGruppen(EINSTELLUNGEN, r.personId)
+      .then((liste) => {
+        FZ_GRUPPEN.set(r.personId, liste);
+        zeigen(liste);
+      })
+      .catch((e) => {
+        inhalt.textContent = "Die Gruppen konnten nicht geladen werden. " + e.message;
+      });
+  }
+  return tr;
 }
 
 function fehler(text) {
@@ -200,6 +252,7 @@ async function laden() {
       return;
     }
     const { mitglieder, personen } = await ladeDaten(EINSTELLUNGEN);
+    FZ_GRUPPEN.clear();
     ZEILEN = aufbereiten(EINSTELLUNGEN, mitglieder, personen, heuteText());
     for (const id of [...AUSWAHL]) if (!ZEILEN.some((r) => r.personId === id)) AUSWAHL.delete(id);
     zeigeZaehler();
