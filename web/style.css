@@ -77,7 +77,8 @@ button {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 8px;
-  margin-bottom: 12px;
+  /* Abstand zwischen den Links „Gruppe in CT öffnen“ und der Filterzeile */
+  margin-bottom: 24px;
   width: 100%;
 }
 

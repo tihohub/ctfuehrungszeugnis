@@ -977,3 +977,11 @@ test("Kopfzeile: „Starte alle …“ vor „Aktualisieren“, beide blau mit w
     assert.deepEqual(farben, ["rgb(9, 105, 218)", "rgb(255, 255, 255)"]);
   }
 });
+
+test("Abstand zwischen „Gruppe in CT öffnen“ und der Filterzeile", async () => {
+  const { page } = await oeffnen();
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  const linkUnten = await page.locator("#ctfz .zaehler-feld .ct-link").first().evaluate((e) => e.getBoundingClientRect().bottom);
+  const filterOben = await page.locator("#ctfz .filter").evaluate((e) => e.getBoundingClientRect().top);
+  assert.ok(filterOben - linkUnten >= 20, `Abstand ${filterOben - linkUnten}px`);
+});
