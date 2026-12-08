@@ -64,6 +64,57 @@ async function ladeDaten(einstellungen) {
   return { mitglieder, personen };
 }
 
+// Gruppenbaum und Rollen werden nur einmal je Aufruf der Extension geladen
+let GRUPPENBAUM = null;
+let ROLLEN = null;
+
+// Liest (nur lesend) die Gruppen einer Person, die das FZ erforderlich machen: Untergruppen der
+// KJF-Gruppe (beliebige Ebene), in denen die Person Mitglied ist.
+async function ladeFzGruppen(einstellungen, personId) {
+  if (!GRUPPENBAUM) GRUPPENBAUM = (await ctGet("/groups/hierarchies")).data || [];
+  if (!ROLLEN) ROLLEN = (await ctGet("/group/roles")).data || [];
+  const mitgliedschaften = await ctGetAll(`/persons/${personId}/groups`);
+  return fzGruppen(einstellungen.kjfGruppeId, GRUPPENBAUM, mitgliedschaften, ROLLEN);
+}
+
+// IDs aller Untergruppen (ohne die Gruppe selbst) aus der Liste von /groups/hierarchies
+function untergruppen(gruppeId, baum) {
+  const kinder = new Map(baum.map((g) => [Number(g.groupId), (g.children || []).map(Number)]));
+  const ergebnis = new Set();
+  const offen = [...(kinder.get(Number(gruppeId)) || [])];
+  while (offen.length) {
+    const id = offen.pop();
+    if (ergebnis.has(id) || id === Number(gruppeId)) continue;
+    ergebnis.add(id);
+    offen.push(...(kinder.get(id) || []));
+  }
+  return ergebnis;
+}
+
+// Aktive Mitgliedschaften in Untergruppen der KJF-Gruppe, sortiert nach Gruppenname.
+// Wie in der Regel von Stufe 1 zählen nur Gruppen im Status „aktiv“ (1) oder „geplant“ (2).
+function fzGruppen(kjfGruppeId, baum, mitgliedschaften, rollen) {
+  const unter = untergruppen(kjfGruppeId, baum);
+  const rolle = new Map(rollen.map((r) => [r.id, r.name]));
+  return mitgliedschaften
+    .filter((m) => {
+      const g = m.group || {};
+      const status = g.domainAttributes?.groupStatusId;
+      return (
+        unter.has(Number(g.domainIdentifier)) &&
+        (!m.groupMemberStatus || m.groupMemberStatus === "active") &&
+        (status === undefined || [1, 2].includes(status))
+      );
+    })
+    .map((m) => ({
+      id: Number(m.group.domainIdentifier),
+      name: m.group.title,
+      rolle: rolle.get(m.groupTypeRoleId) || "",
+      url: m.group.frontendUrl || null,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, "de"));
+}
+
 // ---- Änderungen in CT ----
 
 // CT verlangt bei Änderungen aus der angemeldeten Sitzung ggf. ein Sicherheits-Token

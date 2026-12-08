@@ -43,6 +43,10 @@ Jahr ab“ in jedem Jahr gleich ausfallen:
   9 Ina Alt         Stufe 5, FZ vor 3 Jahren, zweistellig gespeichert (z. B. „23“)
  10 Jonas Nach      Stufe 4 seit 45 Tagen und Stufe 6 seit 3 Tagen (Routine: nachfassen)
  11 Lena Antrag     Stufe 4.1 (Kennung 41) seit 7 Tagen
+
+Gruppen der Personen (/persons/{id}/groups) für den Pfeil „FZ erforderlich wegen“: KJF-Gruppe
+331 mit Untergruppen; Anna ist in zwei davon (eine tiefer), in einer archivierten, in 331
+selbst und in einer fremden Gruppe; Clara in einer; alle anderen in keiner.
 """
 import copy, json, os, re, sys
 from datetime import date, timedelta
@@ -94,6 +98,24 @@ MITGLIEDER = {
     41: [(11, tage_her(7))],
     6: [(10, tage_her(3))],
     5: [(1, tage_her(300)), (2, tage_her(1500)), (8, tage_her(2000)), (9, tage_her(900))],
+}
+# Gruppenbaum: KJF-Gruppe 331 mit Untergruppen (auch tiefer), dazu eine fremde Gruppe
+GRUPPEN = {
+    331: ("KJF aktuelle Leiter+MA", [500, 501]),
+    500: ("Jungschar-MA", []),
+    501: ("Kinderkirche", [502]),
+    502: ("Kinderkirche Technik", []),
+    503: ("Kinderwoche 2019 (archiviert)", []),
+    600: ("Lobpreisteam", []),
+}
+GRUPPEN[331][1].append(503)
+ARCHIVIERT = {503}
+ROLLEN = [{"id": 15, "groupTypeId": 2, "name": "Mitarbeiter"},
+          {"id": 16, "groupTypeId": 2, "name": "Leiter"}]
+# Person → [(Gruppe, Rolle)]
+PERSON_GRUPPEN = {
+    1: [(500, 16), (502, 15), (600, 15), (331, 16), (503, 15)],
+    3: [(501, 15)],
 }
 REQUESTS = []
 ANHAENGE = {}  # Dateiname → Originalname
@@ -261,6 +283,20 @@ class Handler(BaseHTTPRequestHandler):
             if stufe is None:
                 return self._send(404, {"message": "Not found"})
             return self._send(200, seite([mitglied(p, s, gid) for p, s in MITGLIEDER[stufe]], qs))
+        if path == "/api/groups/hierarchies":
+            return self._send(200, {"data": [{"groupId": g, "group": {"title": t}, "parents": [],
+                                              "children": k} for g, (t, k) in GRUPPEN.items()]})
+        if path == "/api/group/roles":
+            return self._send(200, {"data": ROLLEN})
+        m = re.fullmatch(r"/api/persons/(\d+)/groups", path)
+        if m:
+            daten = [{"id": i, "personId": int(m.group(1)), "groupMemberStatus": "active",
+                      "groupTypeRoleId": r,
+                      "group": {"title": GRUPPEN[g][0], "domainIdentifier": str(g),
+                                "frontendUrl": f"/groups/{g}",
+                                "domainAttributes": {"groupStatusId": 3 if g in ARCHIVIERT else 1}}}
+                     for i, (g, r) in enumerate(PERSON_GRUPPEN.get(int(m.group(1)), []))]
+            return self._send(200, seite(daten, qs))
         if self._speicher("GET", path, None):
             return
         if path == "/api/persons":

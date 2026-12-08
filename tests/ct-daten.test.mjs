@@ -261,9 +261,44 @@ test("Testinstanz: dort gelten deren Gruppen-IDs und der Hinweis „Testinstanz�
   const kopie = () => JSON.parse(JSON.stringify(E));
   const echt = fuerInstanz(kopie(), "mainzer-stadtmission.church.tools");
   assert.equal(echt.test, false);
+  assert.equal(echt.kjfGruppeId, 331);
   assert.deepEqual(echt.stufen.map((s) => s.gruppeId), [2392, 2419, 2398, 2434, 2428, 2425, 2431]);
   const test = fuerInstanz(kopie(), "stami-test.church.tools");
   assert.equal(test.test, true);
+  assert.equal(test.kjfGruppeId, 16);
   assert.deepEqual(test.stufen.map((s) => [s.nr, s.gruppeId]), [[1, 49], [2, 52], [3, 55], [4, 58], [41, 61], [6, 64], [5, 67]]);
   assert.equal(TESTINSTANZ.host, "stami-test.church.tools");
+});
+
+test("FZ erforderlich wegen: nur aktive Untergruppen der KJF-Gruppe, mit Rolle", () => {
+  const { fzGruppen } = new Function(code + "\nreturn { fzGruppen };")();
+  const baum = [
+    { groupId: 331, children: [500, 501] },
+    { groupId: 500, children: [] },
+    { groupId: 501, children: [502] },
+    { groupId: 502, children: [331] }, // Schleife im Baum führt nicht zu Endlosschleife
+    { groupId: 600, children: [] },
+  ];
+  const mg = (id, title, rolle, extra = {}) => ({
+    groupTypeRoleId: rolle,
+    groupMemberStatus: "active",
+    group: { domainIdentifier: String(id), title, frontendUrl: "/groups/" + id,
+             domainAttributes: { groupStatusId: 1 } },
+    ...extra,
+  });
+  const archiviert = mg(501, "Kinderkirche", 15);
+  archiviert.group.domainAttributes.groupStatusId = 3;
+  const liste = fzGruppen(331, baum, [
+    mg(502, "Technik", 15),
+    mg(500, "Jungschar", 16),
+    mg(331, "KJF", 16), // die KJF-Gruppe selbst zählt nicht
+    mg(600, "Lobpreis", 15), // fremde Gruppe
+    archiviert,
+    mg(500, "Jungschar (angefragt)", 15, { groupMemberStatus: "requested" }),
+  ], [{ id: 15, name: "Mitarbeiter" }, { id: 16, name: "Leiter" }]);
+  assert.deepEqual(liste, [
+    { id: 500, name: "Jungschar", rolle: "Leiter", url: "/groups/500" },
+    { id: 502, name: "Technik", rolle: "Mitarbeiter", url: "/groups/502" },
+  ]);
+  assert.deepEqual(fzGruppen(331, baum, [], []), []);
 });

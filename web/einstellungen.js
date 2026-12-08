@@ -26,6 +26,10 @@ const EINSTELLUNGEN = {
     { nr: 5, schritt: "5", rang: 7, name: "eingesehen", gruppeId: 2431 },
   ],
 
+  // Gruppe „Kinder Jugend und Familie – aktuelle Leiter+MA“: Wer in einer ihrer Untergruppen
+  // ist, kommt in Stufe 1. Der Pfeil in der Übersicht zeigt diese Untergruppen je Person.
+  kjfGruppeId: 331,
+
   // Personenfeld mit dem Jahr des letzten Führungszeugnisses
   fzFeld: "jahr_letztes_f_hrungszeugnis",
 
@@ -76,6 +80,7 @@ Danke und viele Grüße
 const TESTINSTANZ = {
   host: "stami-test.church.tools",
   gruppen: { 1: 49, 2: 52, 3: 55, 4: 58, 41: 61, 6: 64, 5: 67 },
+  kjfGruppeId: 16, // „TEST KJF aktuelle Leiter+MA“
 };
 
 // Passt die Einstellungen an die Instanz an, in der die Extension läuft
@@ -83,6 +88,7 @@ function fuerInstanz(einstellungen, host) {
   if (host !== TESTINSTANZ.host) return einstellungen;
   einstellungen.test = true;
   for (const s of einstellungen.stufen) s.gruppeId = TESTINSTANZ.gruppen[s.nr];
+  einstellungen.kjfGruppeId = TESTINSTANZ.kjfGruppeId;
   return einstellungen;
 }
 fuerInstanz(EINSTELLUNGEN, typeof location !== "undefined" ? location.hostname : "");
