@@ -275,14 +275,14 @@ test("Knöpfe sind nur aktiv, wenn passende Personen ausgewählt sind", async ()
     for (const cb of await page.locator("#ctfz .wahl:checked").all()) await cb.uncheck();
     await waehle(page, id);
   };
-  // Jeder Knopf nur für den unmittelbar vorherigen Schritt
+  // Jeder Knopf nur für den unmittelbar vorherigen Schritt, „eingesehen“ aus jedem Schritt vor 5
   await nur(3); // Clara, Schritt 1
   assert.equal(await page.locator("#ctfz #auswahl").textContent(), "1 ausgewählt");
-  assert.deepEqual(await aktiv(), { gemeldet: true, bescheinigung: false, eingesehen: false });
+  assert.deepEqual(await aktiv(), { gemeldet: true, bescheinigung: false, eingesehen: true });
   await nur(6); // Felix, nur Stufe 1 (als Schritt 1 angezeigt)
-  assert.deepEqual(await aktiv(), { gemeldet: true, bescheinigung: false, eingesehen: false });
+  assert.deepEqual(await aktiv(), { gemeldet: true, bescheinigung: false, eingesehen: true });
   await nur(4); // David, Schritt 2
-  assert.deepEqual(await aktiv(), { gemeldet: false, bescheinigung: true, eingesehen: false });
+  assert.deepEqual(await aktiv(), { gemeldet: false, bescheinigung: true, eingesehen: true });
   await nur(5); // Eva, Schritt 3
   assert.deepEqual(await aktiv(), { gemeldet: false, bescheinigung: false, eingesehen: true });
   await nur(1); // Anna, Schritt 4: nichts mehr zu tun
@@ -367,6 +367,27 @@ test("FZ eingesehen: Jahr setzen, Stufe 5; Fehler einzelner Personen werden geme
   ]);
   // Eva steht nur noch in Stufe 5 (kein Hinweis „mehrere Stufen“)
   assert.doesNotMatch(await zeileVon(page, 5), /mehreren Schritten/);
+});
+
+test("„eingesehen“ aus Schritt 1 („fällig“ und nur Stufe 1): aufnehmen in 5, entfernen aus 2", async () => {
+  const { page, errors } = await oeffnen();
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  await waehle(page, 3); // Clara, Stufe 2
+  await waehle(page, 6); // Felix, nur Stufe 1
+  page.once("dialog", (d) => d.accept());
+  await page.click("#ctfz #btnEingesehen");
+  await page.locator("#ctfz #meldung:not(.hidden)", { hasText: /Personen gespeichert/ }).waitFor();
+  const w = (await schreibAnfragen()).map((r) => [r.method, r.path]);
+  assert.deepEqual(w.filter((x) => x[1].endsWith("/3")), [
+    ["PATCH", "/api/persons/3"],
+    ["PUT", "/api/groups/2431/members/3"],
+    ["DELETE", "/api/groups/2419/members/3"],
+  ]);
+  assert.deepEqual(w.filter((x) => x[1].endsWith("/6")), [
+    ["PATCH", "/api/persons/6"],
+    ["PUT", "/api/groups/2431/members/6"],
+  ]);
+  assert.deepEqual(errors, []);
 });
 
 test("Abbrechen der Rückfrage und ungültiges Jahr ändern nichts", async () => {

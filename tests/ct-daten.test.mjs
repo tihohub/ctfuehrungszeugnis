@@ -117,11 +117,9 @@ test("Aktionen: wer kann gemeldet bzw. eingesehen werden", () => {
   assert.equal(aktionMoeglich("gemeldet", r(null)), true);
   assert.equal(aktionMoeglich("gemeldet", r(3)), false);
   assert.equal(aktionMoeglich("gemeldet", r(5)), false);
-  assert.equal(aktionMoeglich("eingesehen", r(4)), true);
-  assert.equal(aktionMoeglich("eingesehen", r(2)), false); // nur aus Schritt 3
-  assert.equal(aktionMoeglich("eingesehen", r(3)), false);
+  // „eingesehen“ aus jedem Schritt außer Schritt 5
+  for (const st of [null, 2, 3, 4, 41, 6]) assert.equal(aktionMoeglich("eingesehen", r(st)), true);
   assert.equal(aktionMoeglich("eingesehen", r(5)), false);
-  assert.equal(aktionMoeglich("eingesehen", r(null)), false);
   assert.equal(aktionMoeglich("eingesehen", r(4, false)), false);
   assert.equal(aktionMoeglich("unbekannt", r(2)), false);
 });
@@ -246,7 +244,7 @@ test("Antrag gestellt (4.1) und nachfassen (6): Anzeige, Aktionen und Schutz", (
 
   const r = (stufe) => ({ stufe, inStufe1: true });
   assert.deepEqual([2, 3, 4, 41, 6, 5].map((s) => aktionMoeglich("antrag", r(s))), [false, false, true, false, true, false]);
-  assert.deepEqual([2, 3, 4, 41, 6, 5].map((s) => aktionMoeglich("eingesehen", r(s))), [false, false, true, true, true, false]);
+  assert.deepEqual([2, 3, 4, 41, 6, 5].map((s) => aktionMoeglich("eingesehen", r(s))), [true, true, true, true, true, false]);
   assert.equal(aktionMoeglich("antrag", { stufe: 4, inStufe1: false }), false);
 
   assert.equal(schreibGruppe(E, 41), 2428);

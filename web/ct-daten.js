@@ -707,13 +707,15 @@ function filtern(zeilen, f) {
 }
 
 // Welche Aktion ist für eine Zeile möglich? Nur für Personen aus „FZ erforderlich“ und nur
-// in der Reihenfolge der Schritte: jede Aktion nur aus den Schritten unmittelbar davor.
+// in der Reihenfolge der Schritte: jede Aktion nur aus den Schritten unmittelbar davor,
+// außer „eingesehen“ (aus jedem Schritt außer Schritt 5).
 // (Ausnahmen wie ein ohne Bescheinigung vorgelegtes FZ werden direkt in CT erfasst.)
 function aktionMoeglich(aktion, r) {
   if (!r.inStufe1) return false;
   if (aktion === "gemeldet") return r.stufe === 2 || r.stufe === null; // Schritt 1
   if (aktion === "bescheinigung") return r.stufe === 3; // Schritt 2
   if (aktion === "antrag") return r.stufe === 4 || r.stufe === 6; // Schritt 3 oder 3b
-  if (aktion === "eingesehen") return [4, 41, 6].includes(r.stufe); // Schritt 3, 3a oder 3b
+  // „eingesehen“ geht aus jedem Schritt vor Schritt 5 (Wunsch des Inhabers, 10.12.2026)
+  if (aktion === "eingesehen") return r.stufe !== 5;
   return false;
 }
