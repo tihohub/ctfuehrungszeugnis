@@ -565,7 +565,12 @@ async function bescheinigungAbschicken() {
 
 const J_AUSWAHL = new Set(); // im Jahreslauf ausgewählte Personen (IDs)
 
-function jahreslaufOeffnen() {
+// Lädt vor dem Anzeigen immer frisch aus CT, damit die Liste den aktuellen Stand zeigt
+async function jahreslaufOeffnen() {
+  $("btnJahreslauf").disabled = true;
+  const geladen = await laden();
+  $("btnJahreslauf").disabled = false;
+  if (!geladen) return;
   const liste = jahreslaufListe(ZEILEN);
   J_AUSWAHL.clear();
   for (const r of liste) if (r.vorausgewaehlt) J_AUSWAHL.add(r.personId);

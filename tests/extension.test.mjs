@@ -759,6 +759,17 @@ test("Jahreslauf: abbrechen ändert nichts; leere Liste wird erklärt", async ()
   assert.equal(await page.locator("#ctfz #jAusfuehren").isDisabled(), true);
 });
 
+test("Jahreslauf lädt beim Öffnen frisch aus CT, ohne „Aktualisieren“", async () => {
+  const { page, errors } = await oeffnen();
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  // In CT wurde inzwischen ein neues FZ für Ben eingetragen; die Übersicht kennt das noch nicht
+  await fetch(CT + `/_test/fzjahr?person=2&jahr=${new Date().getFullYear()}`);
+  await page.click("#ctfz #btnJahreslauf");
+  await page.locator("#ctfz #jLeer:not(.hidden)").waitFor();
+  assert.equal(await page.locator("#ctfz #jTabelle").isVisible(), false);
+  assert.deepEqual(errors, []);
+});
+
 test("Mailvorlagen und Jahreslauf sind eigene Ansichten ohne Übersicht", async () => {
   const { page, errors } = await oeffnen();
   await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
@@ -775,6 +786,7 @@ test("Mailvorlagen und Jahreslauf sind eigene Ansichten ohne Übersicht", async 
   assert.ok((await rechts("#ctfz #aktualisieren")) < (await rechts("#ctfz #btnVorlagen")) - 200);
 
   await page.click("#ctfz #btnJahreslauf");
+  await page.locator("#ctfz #jahreslauf:not(.hidden)").waitFor(); // lädt vorher frisch aus CT
   assert.deepEqual(await sichtbar(), { inhalt: false, vorlagen: false, jahreslauf: true, btnUebersicht: true });
   // Ben steht nur einmal auf der Seite (in der Liste des Jahreslaufs)
   assert.equal(await page.locator("#ctfz", { hasText: "Bald, Ben" }).locator("text=Bald, Ben").filter({ visible: true }).count(), 1);
@@ -786,6 +798,7 @@ test("Mailvorlagen und Jahreslauf sind eigene Ansichten ohne Übersicht", async 
   assert.equal(await page.locator("#ctfz #btnVorlagen.aktiv").count(), 1);
   // direkt zur anderen Ansicht wechseln
   await page.click("#ctfz #btnJahreslauf");
+  await page.locator("#ctfz #jahreslauf:not(.hidden)").waitFor(); // lädt vorher frisch aus CT
   assert.deepEqual(await sichtbar(), { inhalt: false, vorlagen: false, jahreslauf: true, btnUebersicht: true });
   await page.click("#ctfz #btnUebersicht");
   assert.deepEqual(await sichtbar(), { inhalt: true, vorlagen: false, jahreslauf: false, btnUebersicht: false });
