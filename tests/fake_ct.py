@@ -18,9 +18,13 @@ Bescheinigung senden wie in CT (per Mitschnitt der CT-Oberfläche belegt): Anhan
 (POST /api/files/attachments/<Zahl>, Antwort mit Dateiname, ohne ID) und Mail senden
 (POST /?q=churchhome/ajax, func „sendEMailToPersonIds“, Antwort {status: "success"}).
 /_test/fzjahr?person=…&jahr=… ändert das FZ-Jahr einer Person (ohne jahr: leer).
-Automatische Mitgliedschaft: GET /api/groups/{id} liefert settings.dynamicGroupStatus (aktiv nur
-bei den Stufen 1 und 2). POST /api/dynamicgroups/{id}/refresh nimmt den Start an, ändert aber
-nichts (die Regeln werden nicht nachgeahmt); /_test/regelrecht?an=0 lässt ihn mit 403 scheitern.
+Automatische Mitgliedschaft: GET /api/groups/{id} liefert settings.dynamicGroupStatus (aktiv bei
+den Stufen 1 und 2 sowie bei 331, 500 und 502 aus dem Gruppenbaum). POST
+/api/dynamicgroups/{id}/refresh antwortet wie CT (in der Testinstanz gemessen am 10.12.2026) mit
+created/updated/deleted/unprocessed/runsNeeded, ändert aber nichts (die Regeln werden nicht
+nachgeahmt). Gruppe 502 meldet beim ersten Start runsNeeded 1 (wie eine große Gruppe, die CT in
+Portionen abarbeitet); feste Zahlen: 500 „created 2“, 2419 „deleted 1“.
+/_test/regelrecht?an=0 lässt den Start mit 403 scheitern.
 /_test/mails zeigt die gesendeten Mails, /_test/mailfehler lässt den nächsten Versand
 scheitern (wie CT mit {status: "error"}).
 
@@ -60,7 +64,7 @@ KUERZEL = "fuehrungszeugnis"
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css"}
 # Wie in web/einstellungen.js
 STUFE_GRUPPE = {1: 2392, 2: 2419, 3: 2398, 4: 2434, 41: 2428, 6: 2425, 5: 2431}
-REGEL_AKTIV = {2392, 2419}  # Gruppen mit aktiver automatischer Mitgliedschaft
+REGEL_AKTIV = {2392, 2419, 331, 500, 502}  # Gruppen mit aktiver automatischer Mitgliedschaft
 SEITENGROESSE = 3  # klein, damit das seitenweise Laden getestet wird
 CSRF = "csrf-test-token"
 FELD = "jahr_letztes_f_hrungszeugnis"
@@ -143,6 +147,7 @@ def speicher_anfang():
 
 SPEICHER = speicher_anfang()
 STATUS = {"mailfehler": False, "naechste_id": 500, "regelrecht": True}
+REGEL_LAEUFE = {}  # Gruppe → Anzahl der Starts
 ANFANG = copy.deepcopy((PERSONEN, MITGLIEDER))
 
 
@@ -158,6 +163,7 @@ def zuruecksetzen():
     ENTFERNEN_GESPERRT.clear()
     ENTFERNEN_GESPERRT.add(4)
     STATUS.update({"mailfehler": False, "naechste_id": 500, "regelrecht": True})
+    REGEL_LAEUFE.clear()
 
 
 def mitglied(pid, seit, gid):
@@ -271,10 +277,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/csrftoken":
             return self._send(200, {"data": CSRF})
         m = re.fullmatch(r"/api/groups/(\d+)", path)
-        if m and int(m.group(1)) in STUFE_GRUPPE.values():
+        if m and (int(m.group(1)) in STUFE_GRUPPE.values() or int(m.group(1)) in GRUPPEN):
             gid = int(m.group(1))
             status = "active" if gid in REGEL_AKTIV else "manual"
-            return self._send(200, {"data": {"id": gid, "name": f"Gruppe {gid}",
+            name = GRUPPEN[gid][0] if gid in GRUPPEN else f"Gruppe {gid}"
+            return self._send(200, {"data": {"id": gid, "name": name,
                                              "settings": {"dynamicGroupStatus": status}}})
         m = re.fullmatch(r"/api/groups/(\d+)/members", path)
         if m:
@@ -466,11 +473,15 @@ class Handler(BaseHTTPRequestHandler):
             if not STATUS["regelrecht"]:
                 return self._send(403, {"message": "Keine ausreichende Berechtigung",
                                         "translatedMessage": "Berechtigungen verwalten fehlt"})
-            if int(m.group(1)) not in REGEL_AKTIV:
+            gid = int(m.group(1))
+            if gid not in REGEL_AKTIV:
                 return self._send(400, {"message": "keine automatische Gruppe"})
-            self.send_response(204)
-            self.end_headers()
-            return
+            REGEL_LAEUFE[gid] = REGEL_LAEUFE.get(gid, 0) + 1
+            erster = REGEL_LAEUFE[gid] == 1
+            return self._send(200, {"data": [{
+                "groupId": gid, "created": 2 if gid == 500 and erster else 0, "updated": 0,
+                "deleted": 1 if gid == 2419 and erster else 0, "unprocessed": 0,
+                "runsNeeded": 1 if gid == 502 and erster else 0}], "meta": {"count": 1}})
         m = re.fullmatch(r"/api/files/attachments/(\d+)", path)
         if m:
             if not body or not body.get("datei"):

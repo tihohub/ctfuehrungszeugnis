@@ -302,3 +302,25 @@ test("FZ erforderlich wegen: nur aktive Untergruppen der KJF-Gruppe, mit Rolle",
   ]);
   assert.deepEqual(fzGruppen(331, baum, [], []), []);
 });
+
+test("Autom. Mitgliedschaften: Reihenfolge von unten und Schutz der Gruppen", () => {
+  const { regelReihenfolge, regelGruppe } = new Function(code + "\nreturn { regelReihenfolge, regelGruppe };")();
+  const e = { ...E, kjfGruppeId: 331 };
+  const baum = [
+    { groupId: 331, children: [500, 501] },
+    { groupId: 500, children: [] },
+    { groupId: 501, children: [502] },
+    { groupId: 502, children: [503] },
+    { groupId: 503, children: [] },
+    { groupId: 600, children: [] },
+  ];
+  const ids = regelReihenfolge(e, baum).map((g) => g.id);
+  const stufen = [...E.stufen].sort((a, b) => a.rang - b.rang).map((s) => s.gruppeId);
+  assert.deepEqual(ids, [503, 502, 500, 501, 331, ...stufen]);
+  assert.equal(regelReihenfolge(e, baum).find((g) => g.id === stufen[0]).stufe, 1);
+  assert.equal(regelGruppe(e, 503, baum), 503);
+  assert.equal(regelGruppe(e, 331, baum), 331);
+  assert.equal(regelGruppe(e, stufen[1], baum), stufen[1]);
+  assert.throws(() => regelGruppe(e, 600, baum), /gehört nicht/);
+  assert.throws(() => regelGruppe(e, 9999, baum), /gehört nicht/);
+});

@@ -5,7 +5,8 @@
 // Geändert werden nur: Aufnahme in die Stufen 3, 4, 4.1 und 5, Entfernen aus den Stufen 2, 3, 4,
 // 4.1 und 6 beim Weiterschieben, Entfernen aus Stufe 5 im Jahreslauf, das FZ-Personenfeld, der Mailversand mit Bescheinigung und die Mailvorlagen
 // im Ordner „Mailvorlagen“ des Datenspeichers der Extension (siehe AGENTS.md). Außerdem startet
-// die Extension auf Knopfdruck die automatischen Gruppenmitgliedschaften der Stufen-Gruppen.
+// die Extension auf Knopfdruck die automatischen Gruppenmitgliedschaften der Stufen-Gruppen, der
+// KJF-Gruppe und ihrer Untergruppen.
 
 // ---- Anfragen an CT ----
 
@@ -424,48 +425,95 @@ async function inStufeAufnehmen(einstellungen, stufe, personId) {
 // CT wendet die Regeln sonst nur nachts an. POST /dynamicgroups/<id>/refresh startet sie für eine
 // Gruppe (CT verlangt dafür das Recht „Berechtigungen verwalten“). Nie POST /dynamicgroups/refresh
 // verwenden: das läuft für alle Gruppen der Instanz.
+// In der Testinstanz gemessen (10.12.2026): CT antwortet erst, wenn die Gruppe fertig ist, mit
+// {data: [{groupId, created, updated, deleted, unprocessed, runsNeeded}]}. Eine Pause zwischen den
+// Gruppen ist deshalb nicht nötig. Meldet CT runsNeeded > 0 (große Gruppen in Portionen), wird die
+// Gruppe noch einmal gestartet, höchstens regelMaxLaeufe-mal.
 
-// Schutz: Regeln werden nur für die Gruppen der eingestellten Stufen gestartet
-function regelGruppe(einstellungen, stufe) {
-  const s = einstellungen.stufen.find((x) => x.nr === stufe);
-  if (!s) throw new Error(`Stufe ${stufe} ist nicht eingestellt`);
-  return s.gruppeId;
+// Reihenfolge: zuerst die Untergruppen der KJF-Gruppe von „unten“ (tiefste Ebene zuerst), dann die
+// KJF-Gruppe selbst, dann die Stufen-Gruppen in der Reihenfolge der Kette (nach Rang).
+function regelReihenfolge(einstellungen, baum) {
+  const kinder = new Map(baum.map((g) => [Number(g.groupId), (g.children || []).map(Number)]));
+  const kjf = Number(einstellungen.kjfGruppeId);
+  const tiefe = new Map([[kjf, 0]]);
+  const offen = [kjf];
+  while (offen.length) {
+    const id = offen.shift();
+    for (const k of kinder.get(id) || [])
+      if (!tiefe.has(k)) {
+        tiefe.set(k, tiefe.get(id) + 1);
+        offen.push(k);
+      }
+  }
+  const kjfGruppen = [...tiefe.keys()]
+    .sort((a, b) => tiefe.get(b) - tiefe.get(a) || a - b)
+    .map((id) => ({ id, stufe: null }));
+  const stufen = [...einstellungen.stufen]
+    .sort((a, b) => a.rang - b.rang)
+    .map((s) => ({ id: s.gruppeId, stufe: s.nr }));
+  return [...kjfGruppen, ...stufen.filter((s) => !tiefe.has(s.id))];
 }
 
-// Stufen, deren Gruppe in CT eine aktive automatische Mitgliedschaft hat, in der Reihenfolge der
-// Kette (nach Rang). Ist eine Gruppe nicht lesbar, steht sie in „fehler“.
-async function regelStufenLaden(einstellungen) {
-  const stufen = [];
+// Schutz: Regeln werden nur für die Stufen-Gruppen, die KJF-Gruppe und deren Untergruppen gestartet
+function regelGruppe(einstellungen, gruppeId, baum) {
+  const id = Number(gruppeId);
+  const erlaubt =
+    einstellungen.stufen.some((s) => s.gruppeId === id) ||
+    id === Number(einstellungen.kjfGruppeId) ||
+    untergruppen(einstellungen.kjfGruppeId, baum).has(id);
+  if (!erlaubt) throw new Error(`Gruppe ${gruppeId} gehört nicht zu den FZ- oder KJF-Gruppen`);
+  return id;
+}
+
+// Gruppen mit aktiver automatischer Mitgliedschaft in der Reihenfolge von regelReihenfolge, je
+// {id, name, stufe} (stufe nur bei Stufen-Gruppen). Nicht lesbare Gruppen stehen in „fehler“.
+// Der Gruppenbaum wird dafür neu gelesen.
+async function regelGruppenLaden(einstellungen) {
+  const baum = (await ctGet("/groups/hierarchies")).data || [];
+  GRUPPENBAUM = baum;
+  const gruppen = [];
   const fehler = [];
-  for (const s of [...einstellungen.stufen].sort((a, b) => a.rang - b.rang)) {
+  for (const g of regelReihenfolge(einstellungen, baum)) {
     try {
-      const g = (await ctGet(`/groups/${regelGruppe(einstellungen, s.nr)}`)).data;
-      if (g?.settings?.dynamicGroupStatus === "active") stufen.push(s.nr);
+      const d = (await ctGet(`/groups/${regelGruppe(einstellungen, g.id, baum)}`)).data;
+      if (d?.settings?.dynamicGroupStatus === "active")
+        gruppen.push({ ...g, name: d.name || `Gruppe ${g.id}` });
     } catch (e) {
-      fehler.push({ stufe: s.nr, text: e.message });
+      fehler.push({ ...g, name: `Gruppe ${g.id}`, text: e.message });
     }
   }
-  return { stufen, fehler };
+  return { gruppen, baum, fehler };
 }
 
-// Startet die Regeln der Stufen nacheinander, mit einer Pause dazwischen (wie im
-// Präventionstraining). Fehlt die Berechtigung, wird abgebrochen (gilt für alle Gruppen).
-// fortschritt(stufe, i) meldet, welche Gruppe gerade dran ist.
-async function regelnStarten(einstellungen, stufen, fortschritt = () => {}) {
+// Startet die Regeln der Gruppen nacheinander, ohne Pause. Fehlt die Berechtigung, wird
+// abgebrochen (gilt für alle Gruppen). fortschritt(gruppe, i) meldet, welche Gruppe dran ist.
+// Ergebnis: gestartete Gruppen, Fehler, nach regelMaxLaeufe noch nicht fertige Gruppen und die
+// Summen aus den Antworten von CT.
+async function regelnStarten(einstellungen, gruppen, baum, fortschritt = () => {}) {
   const gestartet = [];
   const fehler = [];
-  for (let i = 0; i < stufen.length; i++) {
-    if (i > 0) await new Promise((r) => setTimeout(r, einstellungen.regelPauseSekunden * 1000));
-    fortschritt(stufen[i], i);
+  const unfertig = [];
+  const summe = { created: 0, updated: 0, deleted: 0 };
+  for (let i = 0; i < gruppen.length; i++) {
+    const g = gruppen[i];
+    fortschritt(g, i);
     try {
-      await ctSchreiben("POST", `/dynamicgroups/${regelGruppe(einstellungen, stufen[i])}/refresh`, {});
-      gestartet.push(stufen[i]);
+      const id = regelGruppe(einstellungen, g.id, baum);
+      let weiter = true;
+      for (let lauf = 1; weiter && lauf <= einstellungen.regelMaxLaeufe; lauf++) {
+        const a = await ctSchreiben("POST", `/dynamicgroups/${id}/refresh`, {});
+        const e = (a?.data || [])[0] || {};
+        for (const k of Object.keys(summe)) summe[k] += Number(e[k]) || 0;
+        weiter = Number(e.runsNeeded) > 0;
+      }
+      gestartet.push(g);
+      if (weiter) unfertig.push(g);
     } catch (e) {
-      fehler.push({ stufe: stufen[i], text: e.message });
+      fehler.push({ ...g, text: e.message });
       if (e.message.startsWith("keine Berechtigung")) break;
     }
   }
-  return { gestartet, fehler };
+  return { gestartet, fehler, unfertig, summe };
 }
 
 // Jahr des letzten Führungszeugnisses im Personenfeld setzen

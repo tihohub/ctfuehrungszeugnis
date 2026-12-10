@@ -12,8 +12,8 @@
         <h1>Führungszeugnisse</h1>
         <span id="version" class="version"></span>
         <span id="testHinweis" class="test-hinweis hidden">Testinstanz</span>
+        <button id="btnRegeln" type="button">Starte alle autom. Gruppenmitgliedschaften</button>
         <button id="aktualisieren" type="button">Aktualisieren</button>
-        <button id="btnRegeln" type="button" class="zweitrangig">Starte alle autom. Gruppenmitgliedschaften</button>
         <button id="btnVorlagen" type="button" class="zweitrangig">Mailvorlagen</button>
         <button id="btnJahreslauf" type="button" class="zweitrangig">Jahreslauf</button>
         <button id="btnUebersicht" type="button" class="hidden">← Zurück zur Übersicht</button>
@@ -84,10 +84,7 @@
         <div id="zaehler" class="zaehler"></div>
 
         <div class="filter">
-          <label>
-            Schritt
-            <select id="filterStufe"></select>
-          </label>
+          <span class="angezeigt">Angezeigt wird: <strong id="angezeigterSchritt"></strong></span>
           <label><input type="checkbox" id="filterWartet" /> wartet länger als 4 Wochen</label>
           <label><input type="checkbox" id="filterLaeuftAb" /> läuft dieses Jahr ab</label>
           <label><input type="checkbox" id="filterOhneJahr" /> ohne Jahr</label>
