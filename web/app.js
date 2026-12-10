@@ -15,6 +15,7 @@ const AUFGEKLAPPT = new Set(); // Personen, deren KJF-Gruppen gerade angezeigt w
 const FZ_GRUPPEN = new Map(); // geladene KJF-Gruppen je Person (ID → Liste)
 let ANSICHT = "uebersicht"; // "uebersicht", "vorlagen" oder "jahreslauf"
 let GELADEN = false; // wurden die Daten der Übersicht schon geladen?
+let SCHRITT = "alle"; // angezeigter Schritt (Kennung der Stufe oder "alle"), gewählt über die Kästen
 
 // Mailvorlagen und Jahreslauf sind eigene Ansichten: Solange eine offen ist, ist die
 // Übersicht (Dashboard) ausgeblendet.
@@ -53,10 +54,17 @@ function schritteText(stufen) {
 // Wechsel des angezeigten Schritts: Auswahl aufheben, damit keine Personen aus anderen
 // Schritten ausgewählt bleiben
 function schrittWaehlen(wert) {
-  $("filterStufe").value = wert;
+  SCHRITT = wert;
+  zeigeSchritt();
   AUSWAHL.clear();
   zeigeZaehler();
   zeigeTabelle();
+}
+
+// Text „Angezeigt wird: …“ in der Filterzeile
+function zeigeSchritt() {
+  $("angezeigterSchritt").textContent =
+    SCHRITT === "alle" ? `alle (${schrittName(1)})` : schrittName(Number(SCHRITT));
 }
 
 function el(tag, attrs = {}, ...kinder) {
@@ -72,7 +80,7 @@ function el(tag, attrs = {}, ...kinder) {
 
 function filterWerte() {
   return {
-    stufe: $("filterStufe").value,
+    stufe: SCHRITT,
     wartetLange: $("filterWartet").checked,
     laeuftAb: $("filterLaeuftAb").checked,
     ohneJahr: $("filterOhneJahr").checked,
@@ -84,7 +92,7 @@ function zeigeZaehler() {
   const z = zaehlen(EINSTELLUNGEN, ZEILEN);
   const box = $("zaehler");
   box.replaceChildren();
-  const gewaehlt = $("filterStufe").value;
+  const gewaehlt = SCHRITT;
   const knopf = (wert, gruppeId, zeile1, zeile2, anzahl) => {
     // „fällig“ (Stufe 2) und „nachfassen“ (Stufe 6, Schritt 4.2) sind rot hinterlegt, sobald dort
     // jemand steht (wie im Präventionstraining)
@@ -241,6 +249,7 @@ function meldung(text, fehlerhaft = false) {
   m.classList.toggle("hidden", !text);
 }
 
+// Lädt die Übersicht neu; true, wenn das geklappt hat
 async function laden() {
   $("fehler").classList.add("hidden");
   $("status").textContent = "Daten werden geladen …";
@@ -249,7 +258,7 @@ async function laden() {
     const nutzer = await ladeNutzer();
     if (!nutzer || nutzer.id === -1) {
       fehler("Bitte zuerst in CT anmelden.");
-      return;
+      return false;
     }
     const { mitglieder, personen } = await ladeDaten(EINSTELLUNGEN);
     FZ_GRUPPEN.clear();
@@ -260,8 +269,10 @@ async function laden() {
     $("status").classList.add("hidden");
     GELADEN = true;
     ansichtZeigen(ANSICHT);
+    return true;
   } catch (e) {
     fehler("Die Daten konnten nicht geladen werden. " + e.message);
+    return false;
   }
 }
 
@@ -554,7 +565,12 @@ async function bescheinigungAbschicken() {
 
 const J_AUSWAHL = new Set(); // im Jahreslauf ausgewählte Personen (IDs)
 
-function jahreslaufOeffnen() {
+// Lädt vor dem Anzeigen immer frisch aus CT, damit die Liste den aktuellen Stand zeigt
+async function jahreslaufOeffnen() {
+  $("btnJahreslauf").disabled = true;
+  const geladen = await laden();
+  $("btnJahreslauf").disabled = false;
+  if (!geladen) return;
   const liste = jahreslaufListe(ZEILEN);
   J_AUSWAHL.clear();
   for (const r of liste) if (r.vorausgewaehlt) J_AUSWAHL.add(r.personId);
@@ -619,58 +635,66 @@ async function jahreslaufStarten() {
   meldung(text, e.fehler.length > 0 || e.uebersprungen.length > 0);
 }
 
-// Automatische Gruppenmitgliedschaften aller Stufen-Gruppen sofort starten (sonst erst nachts),
-// danach die Übersicht neu laden
+// Automatische Gruppenmitgliedschaften sofort starten (sonst erst nachts): zuerst die Untergruppen
+// der KJF-Gruppe von unten, dann die KJF-Gruppe, dann die FZ-Gruppen. Danach wird die Übersicht
+// immer neu geladen, auch wenn einzelne Gruppen Fehler melden.
 async function regelnAusfuehren() {
   meldung("Gruppen werden geprüft …");
   $("btnRegeln").disabled = true;
+  const name = (g) => (g.stufe ? schrittName(g.stufe) : g.name);
+  let e = null;
+  let gruppen = [];
+  let nichtLesbar = [];
   try {
-    const { stufen, fehler: lesefehler } = await regelStufenLaden(EINSTELLUNGEN);
-    const nichtLesbar = lesefehler.map((f) => `${schrittName(f.stufe)}: ${f.text}`);
-    if (!stufen.length) {
+    const geladen = await regelGruppenLaden(EINSTELLUNGEN);
+    gruppen = geladen.gruppen;
+    nichtLesbar = geladen.fehler.map((f) => `${name(f)}: ${f.text}`);
+    if (!gruppen.length) {
       meldung(
-        "Keine der FZ-Gruppen hat eine aktive automatische Mitgliedschaft." +
+        "Keine der Gruppen hat eine aktive automatische Mitgliedschaft." +
           (nichtLesbar.length ? ` Nicht lesbar: ${nichtLesbar.join(" · ")}` : ""),
         nichtLesbar.length > 0,
       );
       return;
     }
-    const namen = stufen.map((nr) => "• " + schrittName(nr));
     const frage =
       "Automatische Gruppenmitgliedschaften jetzt starten? CT wendet die Regeln dieser Gruppen " +
-      `sofort an (sonst nachts) und nimmt dabei Personen auf oder entfernt sie. Zwischen den Gruppen ` +
-      `wartet die Extension ${EINSTELLUNGEN.regelPauseSekunden} Sekunden.`;
-    if (!confirm(`${frage}\n\n${namen.join("\n")}`)) {
+      "sofort an (sonst nachts) und nimmt dabei Personen auf oder entfernt sie.";
+    if (!confirm(`${frage}\n\n${gruppen.map((g) => "• " + name(g)).join("\n")}`)) {
       meldung("");
       return;
     }
-    const e = await regelnStarten(EINSTELLUNGEN, stufen, (nr, i) =>
-      meldung(`Automatische Mitgliedschaft läuft: ${schrittName(nr)} (${i + 1} von ${stufen.length}) …`),
+    e = await regelnStarten(EINSTELLUNGEN, gruppen, geladen.baum, (g, i) =>
+      meldung(`Automatische Mitgliedschaft läuft: ${name(g)} (${i + 1} von ${gruppen.length}) …`),
     );
-    ansichtZeigen("uebersicht");
-    await laden();
-    let text = `Automatische Mitgliedschaften gestartet: ${e.gestartet.length} von ${stufen.length} Gruppen.`;
-    if (e.fehler.length) text += ` Fehler: ${e.fehler.map((f) => `${schrittName(f.stufe)}: ${f.text}`).join(" · ")}`;
-    if (e.fehler.some((f) => f.text.startsWith("keine Berechtigung")))
-      text += " Meist fehlt dann in CT das Recht „Berechtigungen verwalten“ (CT nennt den Grund in der Meldung davor).";
-    if (nichtLesbar.length) text += ` Nicht lesbar: ${nichtLesbar.join(" · ")}`;
-    meldung(text, e.fehler.length > 0 || nichtLesbar.length > 0);
   } catch (err) {
     meldung("Die automatischen Mitgliedschaften konnten nicht gestartet werden. " + err.message, true);
+    return;
   } finally {
-    $("btnRegeln").disabled = false;
+    if (!e) $("btnRegeln").disabled = false;
   }
+  ansichtZeigen("uebersicht");
+  const neuGeladen = await laden();
+  $("btnRegeln").disabled = false;
+  const s = e.summe;
+  let text =
+    `Automatische Mitgliedschaften gestartet: ${e.gestartet.length} von ${gruppen.length} Gruppen. ` +
+    `CT hat ${s.created} Personen aufgenommen, ${s.updated} geändert und ${s.deleted} entfernt. ` +
+    (neuGeladen ? "Die Übersicht ist auf dem neuen Stand." : "Die Übersicht konnte nicht neu geladen werden.");
+  if (e.unfertig.length)
+    text += ` Noch nicht fertig (bitte später noch einmal starten): ${e.unfertig.map(name).join(", ")}.`;
+  if (e.fehler.length) text += ` Fehler: ${e.fehler.map((f) => `${name(f)}: ${f.text}`).join(" · ")}`;
+  if (e.fehler.some((f) => f.text.startsWith("keine Berechtigung")))
+    text += " Meist fehlt dann in CT das Recht „Berechtigungen verwalten“ (CT nennt den Grund in der Meldung davor).";
+  if (nichtLesbar.length) text += ` Nicht lesbar: ${nichtLesbar.join(" · ")}`;
+  meldung(text, !neuGeladen || e.fehler.length > 0 || e.unfertig.length > 0 || nichtLesbar.length > 0);
 }
 
 function start() {
   $("version").textContent = VERSION.startsWith("__") ? "Entwicklungsversion" : VERSION;
   $("testHinweis").classList.toggle("hidden", !EINSTELLUNGEN.test);
   $("fzJahr").value = String(new Date().getFullYear());
-  const sel = $("filterStufe");
-  sel.append(el("option", { value: "alle", text: "alle" }));
-  for (const s of EINSTELLUNGEN.stufen)
-    if (s.nr > 1) sel.append(el("option", { value: String(s.nr), text: schrittName(s.nr) }));
-  sel.addEventListener("change", () => schrittWaehlen(sel.value));
+  zeigeSchritt();
   for (const id of ["filterWartet", "filterLaeuftAb", "filterOhneJahr"])
     $(id).addEventListener("change", zeigeTabelle);
   $("filterSuche").addEventListener("input", zeigeTabelle);

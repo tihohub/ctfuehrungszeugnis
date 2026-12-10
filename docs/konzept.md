@@ -129,7 +129,7 @@ Die Extension läuft **in CT** (Kürzel `fuehrungszeugnis`, technischer Aufbau w
 | **Bescheinigung senden** | PDF auswählen → Mail mit Anhang über CT senden → Person in Stufe 4 aufnehmen → aus Stufe 2/3 entfernen → PDF in CT wieder löschen |
 | **Erneut senden** | wie oben, ohne Stufenwechsel |
 | **Antrag gestellt** (aus Stufe 4 oder 6) | Person in Stufe 4.1 aufnehmen → aus Stufe 4 und 6 entfernen; damit enden die Erinnerungen |
-| **FZ eingesehen** (aus Stufe 4, 4.1 oder 6) | Jahr abfragen (Vorschlag: aktuelles Jahr) → Personenfeld setzen → Person in Stufe 5 aufnehmen → aus Stufe 2, 3, 4, 4.1 und 6 entfernen |
+| **FZ eingesehen** (aus jedem Schritt vor Stufe 5, seit 10.12.2026; vorher nur aus Stufe 4, 4.1 oder 6) | Jahr abfragen (Vorschlag: aktuelles Jahr) → Personenfeld setzen → Person in Stufe 5 aufnehmen → aus Stufe 2, 3, 4, 4.1 und 6 entfernen, soweit die Person dort steht |
 
 Grundregel beim Weiterschieben: **zuerst** in die neue Stufe aufnehmen, **dann** aus den niedrigeren Stufen entfernen. Scheitert das Aufnehmen, ändert sich nichts. Scheitert nur das Entfernen, ist die Person trotzdem weitergeschoben; die Extension meldet es, und der tägliche Lauf räumt auf. Aus Stufe 1 wird nie entfernt, aus Stufe 5 nur im Jahreslauf (8.3).
 

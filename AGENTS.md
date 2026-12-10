@@ -68,10 +68,14 @@ Führungszeugnisse (FZ) für Mitarbeitende im Bereich Kinder, Jugend und Familie
     Mail-Anhang (wie beim Schreiben einer Mail in der CT-Oberfläche),
   - die Mailvorlagen: Einträge im Ordner „Mailvorlagen“ (Kürzel `mailvorlagen`) des
     Datenspeichers der Extension in CT; dazu einmalig das Anlegen dieses Ordners,
-  - das sofortige Starten der automatischen Gruppenmitgliedschaft (Regeln) der FZ-Gruppen per
-    Knopf „Starte alle autom. Gruppenmitgliedschaften“: nur Gruppen der eingestellten Stufen mit
-    aktiver Regel, je Gruppe `POST /dynamicgroups/<id>/refresh`, in der Reihenfolge der Kette mit
-    3 Sekunden Pause (wie im Präventionstraining; mit dem Inhaber abgestimmt am 08.12.2026). Nie
+  - das sofortige Starten der automatischen Gruppenmitgliedschaft (Regeln) der FZ- und KJF-Gruppen per
+    Knopf „Starte alle autom. Gruppenmitgliedschaften“: nur Gruppen mit aktiver Regel, und zwar
+    zuerst die Untergruppen der KJF-Gruppe (alle Ebenen, zur Laufzeit aus dem Gruppenbaum
+    ermittelt, tiefste Ebene zuerst), dann die KJF-Gruppe selbst, dann die Gruppen der
+    eingestellten Stufen in der Reihenfolge der Kette; je Gruppe `POST /dynamicgroups/<id>/refresh`
+    ohne Pause, bei `runsNeeded > 0` dieselbe Gruppe erneut (höchstens 10-mal). CT antwortet erst,
+    wenn die Gruppe fertig ist (in der Testinstanz gemessen am 10.12.2026). Danach lädt die
+    Extension die Übersicht neu. Mit dem Inhaber abgestimmt am 08.12. und 10.12.2026. Nie
     `POST /dynamicgroups/refresh` (läuft für alle Gruppen der Instanz).
   Diese Grenzen sind zusätzlich im Code abgesichert (`schreibGruppe`, `entfernGruppe`,
   `jahreslaufGruppe`, `vorlagenPfad`, `regelGruppe` in `web/ct-daten.js`). Jede weitere ändernde Funktion muss vorher mit dem Inhaber besprochen

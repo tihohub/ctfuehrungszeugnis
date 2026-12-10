@@ -117,11 +117,9 @@ test("Aktionen: wer kann gemeldet bzw. eingesehen werden", () => {
   assert.equal(aktionMoeglich("gemeldet", r(null)), true);
   assert.equal(aktionMoeglich("gemeldet", r(3)), false);
   assert.equal(aktionMoeglich("gemeldet", r(5)), false);
-  assert.equal(aktionMoeglich("eingesehen", r(4)), true);
-  assert.equal(aktionMoeglich("eingesehen", r(2)), false); // nur aus Schritt 3
-  assert.equal(aktionMoeglich("eingesehen", r(3)), false);
+  // „eingesehen“ aus jedem Schritt außer Schritt 5
+  for (const st of [null, 2, 3, 4, 41, 6]) assert.equal(aktionMoeglich("eingesehen", r(st)), true);
   assert.equal(aktionMoeglich("eingesehen", r(5)), false);
-  assert.equal(aktionMoeglich("eingesehen", r(null)), false);
   assert.equal(aktionMoeglich("eingesehen", r(4, false)), false);
   assert.equal(aktionMoeglich("unbekannt", r(2)), false);
 });
@@ -246,7 +244,7 @@ test("Antrag gestellt (4.1) und nachfassen (6): Anzeige, Aktionen und Schutz", (
 
   const r = (stufe) => ({ stufe, inStufe1: true });
   assert.deepEqual([2, 3, 4, 41, 6, 5].map((s) => aktionMoeglich("antrag", r(s))), [false, false, true, false, true, false]);
-  assert.deepEqual([2, 3, 4, 41, 6, 5].map((s) => aktionMoeglich("eingesehen", r(s))), [false, false, true, true, true, false]);
+  assert.deepEqual([2, 3, 4, 41, 6, 5].map((s) => aktionMoeglich("eingesehen", r(s))), [true, true, true, true, true, false]);
   assert.equal(aktionMoeglich("antrag", { stufe: 4, inStufe1: false }), false);
 
   assert.equal(schreibGruppe(E, 41), 2428);
@@ -301,4 +299,26 @@ test("FZ erforderlich wegen: nur aktive Untergruppen der KJF-Gruppe, mit Rolle",
     { id: 502, name: "Technik", rolle: "Mitarbeiter", url: "/groups/502" },
   ]);
   assert.deepEqual(fzGruppen(331, baum, [], []), []);
+});
+
+test("Autom. Mitgliedschaften: Reihenfolge von unten und Schutz der Gruppen", () => {
+  const { regelReihenfolge, regelGruppe } = new Function(code + "\nreturn { regelReihenfolge, regelGruppe };")();
+  const e = { ...E, kjfGruppeId: 331 };
+  const baum = [
+    { groupId: 331, children: [500, 501] },
+    { groupId: 500, children: [] },
+    { groupId: 501, children: [502] },
+    { groupId: 502, children: [503] },
+    { groupId: 503, children: [] },
+    { groupId: 600, children: [] },
+  ];
+  const ids = regelReihenfolge(e, baum).map((g) => g.id);
+  const stufen = [...E.stufen].sort((a, b) => a.rang - b.rang).map((s) => s.gruppeId);
+  assert.deepEqual(ids, [503, 502, 500, 501, 331, ...stufen]);
+  assert.equal(regelReihenfolge(e, baum).find((g) => g.id === stufen[0]).stufe, 1);
+  assert.equal(regelGruppe(e, 503, baum), 503);
+  assert.equal(regelGruppe(e, 331, baum), 331);
+  assert.equal(regelGruppe(e, stufen[1], baum), stufen[1]);
+  assert.throws(() => regelGruppe(e, 600, baum), /gehört nicht/);
+  assert.throws(() => regelGruppe(e, 9999, baum), /gehört nicht/);
 });

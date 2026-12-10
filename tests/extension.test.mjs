@@ -180,13 +180,18 @@ test("Filter: Stufe, wartet lange, läuft ab, ohne Jahr, Suche, Zählerknopf", a
   await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
   const namen = async () => (await zeilenText(page)).map(nameAus).sort();
 
-  await page.selectOption("#ctfz #filterStufe", "5");
+  // Der Schritt wird nur über die Kästen gewählt; die Filterzeile zeigt ihn als Text
+  assert.equal(await page.locator("#ctfz #angezeigterSchritt").textContent(), "alle (Schritt 1 · erforderlich)");
+  assert.equal(await page.locator("#ctfz .filter select").count(), 0);
+  assert.match(await page.locator("#ctfz .filter .angezeigt").innerText(), /^Angezeigt wird: /);
+  await page.click('#ctfz .zaehler-knopf[data-stufe="5"]');
+  assert.equal(await page.locator("#ctfz #angezeigterSchritt").textContent(), "Schritt 5 · eingesehen");
   assert.deepEqual(await namen(), ["Aktuell, Anna", "Alt, Ina", "Bald, Ben", "Weg, Hans"]);
   await page.check("#ctfz #filterLaeuftAb");
   assert.deepEqual(await namen(), ["Bald, Ben", "Weg, Hans"]);
   await page.uncheck("#ctfz #filterLaeuftAb");
 
-  await page.selectOption("#ctfz #filterStufe", "alle");
+  await page.click('#ctfz .zaehler-knopf[data-stufe="alle"]');
   await page.check("#ctfz #filterWartet");
   assert.deepEqual(await namen(), ["Wartet, David"]);
   await page.uncheck("#ctfz #filterWartet");
@@ -200,7 +205,7 @@ test("Filter: Stufe, wartet lange, läuft ab, ohne Jahr, Suche, Zählerknopf", a
   await page.fill("#ctfz #filterSuche", "");
 
   await page.click('#ctfz .zaehler-knopf[data-stufe="2"]');
-  assert.equal(await page.locator("#ctfz #filterStufe").inputValue(), "2");
+  assert.equal(await page.locator("#ctfz #angezeigterSchritt").textContent(), "Schritt 2 · fällig");
   // Felix steht nur in Stufe 1 und wird deshalb unter „fällig“ angezeigt
   assert.deepEqual(await namen(), ["Neu, Clara", "Ohne, Felix"]);
   assert.equal(await page.locator('#ctfz .zaehler-knopf.aktiv').getAttribute("data-stufe"), "2");
@@ -218,7 +223,7 @@ test("Wechsel des Schritts hebt die Auswahl auf", async () => {
   await page.click('#ctfz .zaehler-knopf[data-stufe="3"]');
   assert.equal(await page.locator("#ctfz #auswahl").textContent(), "0 ausgewählt");
   await page.check('#ctfz tr[data-person="4"] .wahl');
-  await page.selectOption("#ctfz #filterStufe", "alle");
+  await page.click('#ctfz .zaehler-knopf[data-stufe="alle"]');
   assert.equal(await page.locator("#ctfz #auswahl").textContent(), "0 ausgewählt");
   assert.equal(await page.locator('#ctfz .zaehler-knopf.aktiv').getAttribute("data-stufe"), "alle");
 });
@@ -270,14 +275,14 @@ test("Knöpfe sind nur aktiv, wenn passende Personen ausgewählt sind", async ()
     for (const cb of await page.locator("#ctfz .wahl:checked").all()) await cb.uncheck();
     await waehle(page, id);
   };
-  // Jeder Knopf nur für den unmittelbar vorherigen Schritt
+  // Jeder Knopf nur für den unmittelbar vorherigen Schritt, „eingesehen“ aus jedem Schritt vor 5
   await nur(3); // Clara, Schritt 1
   assert.equal(await page.locator("#ctfz #auswahl").textContent(), "1 ausgewählt");
-  assert.deepEqual(await aktiv(), { gemeldet: true, bescheinigung: false, eingesehen: false });
+  assert.deepEqual(await aktiv(), { gemeldet: true, bescheinigung: false, eingesehen: true });
   await nur(6); // Felix, nur Stufe 1 (als Schritt 1 angezeigt)
-  assert.deepEqual(await aktiv(), { gemeldet: true, bescheinigung: false, eingesehen: false });
+  assert.deepEqual(await aktiv(), { gemeldet: true, bescheinigung: false, eingesehen: true });
   await nur(4); // David, Schritt 2
-  assert.deepEqual(await aktiv(), { gemeldet: false, bescheinigung: true, eingesehen: false });
+  assert.deepEqual(await aktiv(), { gemeldet: false, bescheinigung: true, eingesehen: true });
   await nur(5); // Eva, Schritt 3
   assert.deepEqual(await aktiv(), { gemeldet: false, bescheinigung: false, eingesehen: true });
   await nur(1); // Anna, Schritt 4: nichts mehr zu tun
@@ -362,6 +367,27 @@ test("FZ eingesehen: Jahr setzen, Stufe 5; Fehler einzelner Personen werden geme
   ]);
   // Eva steht nur noch in Stufe 5 (kein Hinweis „mehrere Stufen“)
   assert.doesNotMatch(await zeileVon(page, 5), /mehreren Schritten/);
+});
+
+test("„eingesehen“ aus Schritt 1 („fällig“ und nur Stufe 1): aufnehmen in 5, entfernen aus 2", async () => {
+  const { page, errors } = await oeffnen();
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  await waehle(page, 3); // Clara, Stufe 2
+  await waehle(page, 6); // Felix, nur Stufe 1
+  page.once("dialog", (d) => d.accept());
+  await page.click("#ctfz #btnEingesehen");
+  await page.locator("#ctfz #meldung:not(.hidden)", { hasText: /Personen gespeichert/ }).waitFor();
+  const w = (await schreibAnfragen()).map((r) => [r.method, r.path]);
+  assert.deepEqual(w.filter((x) => x[1].endsWith("/3")), [
+    ["PATCH", "/api/persons/3"],
+    ["PUT", "/api/groups/2431/members/3"],
+    ["DELETE", "/api/groups/2419/members/3"],
+  ]);
+  assert.deepEqual(w.filter((x) => x[1].endsWith("/6")), [
+    ["PATCH", "/api/persons/6"],
+    ["PUT", "/api/groups/2431/members/6"],
+  ]);
+  assert.deepEqual(errors, []);
 });
 
 test("Abbrechen der Rückfrage und ungültiges Jahr ändern nichts", async () => {
@@ -754,6 +780,17 @@ test("Jahreslauf: abbrechen ändert nichts; leere Liste wird erklärt", async ()
   assert.equal(await page.locator("#ctfz #jAusfuehren").isDisabled(), true);
 });
 
+test("Jahreslauf lädt beim Öffnen frisch aus CT, ohne „Aktualisieren“", async () => {
+  const { page, errors } = await oeffnen();
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  // In CT wurde inzwischen ein neues FZ für Ben eingetragen; die Übersicht kennt das noch nicht
+  await fetch(CT + `/_test/fzjahr?person=2&jahr=${new Date().getFullYear()}`);
+  await page.click("#ctfz #btnJahreslauf");
+  await page.locator("#ctfz #jLeer:not(.hidden)").waitFor();
+  assert.equal(await page.locator("#ctfz #jTabelle").isVisible(), false);
+  assert.deepEqual(errors, []);
+});
+
 test("Mailvorlagen und Jahreslauf sind eigene Ansichten ohne Übersicht", async () => {
   const { page, errors } = await oeffnen();
   await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
@@ -770,6 +807,7 @@ test("Mailvorlagen und Jahreslauf sind eigene Ansichten ohne Übersicht", async 
   assert.ok((await rechts("#ctfz #aktualisieren")) < (await rechts("#ctfz #btnVorlagen")) - 200);
 
   await page.click("#ctfz #btnJahreslauf");
+  await page.locator("#ctfz #jahreslauf:not(.hidden)").waitFor(); // lädt vorher frisch aus CT
   assert.deepEqual(await sichtbar(), { inhalt: false, vorlagen: false, jahreslauf: true, btnUebersicht: true });
   // Ben steht nur einmal auf der Seite (in der Liste des Jahreslaufs)
   assert.equal(await page.locator("#ctfz", { hasText: "Bald, Ben" }).locator("text=Bald, Ben").filter({ visible: true }).count(), 1);
@@ -781,6 +819,7 @@ test("Mailvorlagen und Jahreslauf sind eigene Ansichten ohne Übersicht", async 
   assert.equal(await page.locator("#ctfz #btnVorlagen.aktiv").count(), 1);
   // direkt zur anderen Ansicht wechseln
   await page.click("#ctfz #btnJahreslauf");
+  await page.locator("#ctfz #jahreslauf:not(.hidden)").waitFor(); // lädt vorher frisch aus CT
   assert.deepEqual(await sichtbar(), { inhalt: false, vorlagen: false, jahreslauf: true, btnUebersicht: true });
   await page.click("#ctfz #btnUebersicht");
   assert.deepEqual(await sichtbar(), { inhalt: true, vorlagen: false, jahreslauf: false, btnUebersicht: false });
@@ -894,7 +933,7 @@ test("Pfeil: Gruppen, die das FZ erforderlich machen; erst beim Aufklappen geles
 
 // ---- Automatische Gruppenmitgliedschaften starten ----
 
-test("Autom. Gruppenmitgliedschaften: nur aktive Stufen-Gruppen, nacheinander mit Pause, danach neu laden", async () => {
+test("Autom. Gruppenmitgliedschaften: KJF-Untergruppen von unten, dann KJF- und FZ-Gruppen, ohne Pause, danach neu laden", async () => {
   const { page, errors } = await oeffnen();
   await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
   await fetch(CT + "/_test/reset"); // Anfragen des ersten Ladens vergessen
@@ -903,23 +942,38 @@ test("Autom. Gruppenmitgliedschaften: nur aktive Stufen-Gruppen, nacheinander mi
     frage = d.message();
     d.accept();
   });
+  const beginn = Date.now();
   await page.click("#ctfz #btnRegeln");
   const m = page.locator("#ctfz #meldung:not(.hidden)", { hasText: /^Automatische Mitgliedschaften gestartet/ });
-  await m.waitFor({ timeout: 15000 });
-  assert.equal(await m.textContent(), "Automatische Mitgliedschaften gestartet: 2 von 2 Gruppen.");
-  assert.match(frage, /Schritt 1 · erforderlich\n• Schritt 2 · fällig$/);
-  assert.match(frage, /3 Sekunden/);
+  await m.waitFor();
+  assert.ok(Date.now() - beginn < 3000, "keine Pause zwischen den Gruppen");
+  assert.equal(
+    await m.textContent(),
+    "Automatische Mitgliedschaften gestartet: 5 von 5 Gruppen. CT hat 2 Personen aufgenommen, 0 geändert " +
+      "und 1 entfernt. Die Übersicht ist auf dem neuen Stand.",
+  );
+  assert.match(
+    frage,
+    /\n\n• Kinderkirche Technik\n• Jungschar-MA\n• KJF aktuelle Leiter\+MA\n• Schritt 1 · erforderlich\n• Schritt 2 · fällig$/,
+  );
+  assert.doesNotMatch(frage, /Sekunden/);
 
   const alle = await (await fetch(CT + "/_test/requests")).json();
   const w = alle.filter((r) => r.method !== "GET");
+  // 502 meldet beim ersten Start runsNeeded und wird deshalb noch einmal gestartet
   assert.deepEqual(w.map((r) => [r.method, r.path]), [
+    ["POST", "/api/dynamicgroups/502/refresh"],
+    ["POST", "/api/dynamicgroups/502/refresh"],
+    ["POST", "/api/dynamicgroups/500/refresh"],
+    ["POST", "/api/dynamicgroups/331/refresh"],
     ["POST", "/api/dynamicgroups/2392/refresh"],
     ["POST", "/api/dynamicgroups/2419/refresh"],
   ]);
   assert.ok(w.every((r) => r.csrf === "csrf-test-token"));
-  // erst alle Gruppen geprüft, danach die Übersicht neu geladen
+  // erst Gruppenbaum und alle Gruppen geprüft (fremde Gruppe 600 nie), danach die Übersicht neu geladen
   const iRefresh = alle.findIndex((r) => r.method === "POST");
-  assert.ok(alle.slice(0, iRefresh).every((r) => /^\/api\/(groups\/\d+|csrftoken)$/.test(r.path)));
+  assert.ok(alle.slice(0, iRefresh).every((r) => /^\/api\/(groups\/\d+|groups\/hierarchies|csrftoken)$/.test(r.path)));
+  assert.ok(!alle.some((r) => r.path.includes("/600")));
   assert.ok(alle.slice(alle.findLastIndex((r) => r.method === "POST")).some((r) => r.path.endsWith("/members")));
   assert.equal(await page.locator("#ctfz #btnRegeln").isDisabled(), false);
   assert.deepEqual(errors, []);
@@ -938,8 +992,30 @@ test("Autom. Gruppenmitgliedschaften: Abbrechen ändert nichts, fehlendes Recht 
   await page.click("#ctfz #btnRegeln");
   const m = page.locator("#ctfz #meldung.fehlerhaft:not(.hidden)", { hasText: /gestartet/ });
   await m.waitFor();
-  assert.match(await m.textContent(), /^Automatische Mitgliedschaften gestartet: 0 von 2 Gruppen\. Fehler: Schritt 1 · erforderlich: keine Berechtigung/);
+  assert.match(await m.textContent(), /^Automatische Mitgliedschaften gestartet: 0 von 5 Gruppen\..* Fehler: Kinderkirche Technik: keine Berechtigung/);
   assert.match(await m.textContent(), /Recht „Berechtigungen verwalten“/);
-  // nach dem ersten „keine Berechtigung“ wird abgebrochen
-  assert.deepEqual((await schreibAnfragen()).map((r) => r.path), ["/api/dynamicgroups/2392/refresh"]);
+  // nach dem ersten „keine Berechtigung“ wird abgebrochen, die Übersicht trotzdem neu geladen
+  assert.deepEqual((await schreibAnfragen()).map((r) => r.path), ["/api/dynamicgroups/502/refresh"]);
+});
+
+test("Kopfzeile: „Starte alle …“ vor „Aktualisieren“, beide blau mit weißer Schrift", async () => {
+  const { page } = await oeffnen();
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  const ids = await page.locator("#ctfz button").evaluateAll((bs) => bs.map((b) => b.id));
+  assert.equal(ids.indexOf("btnRegeln") + 1, ids.indexOf("aktualisieren"));
+  for (const id of ["btnRegeln", "aktualisieren"]) {
+    const farben = await page.locator(`#ctfz #${id}`).evaluate((b) => {
+      const c = getComputedStyle(b);
+      return [c.backgroundColor, c.color];
+    });
+    assert.deepEqual(farben, ["rgb(9, 105, 218)", "rgb(255, 255, 255)"]);
+  }
+});
+
+test("Abstand zwischen „Gruppe in CT öffnen“ und der Filterzeile", async () => {
+  const { page } = await oeffnen();
+  await page.locator("#ctfz #inhalt:not(.hidden)").waitFor();
+  const linkUnten = await page.locator("#ctfz .zaehler-feld .ct-link").first().evaluate((e) => e.getBoundingClientRect().bottom);
+  const filterOben = await page.locator("#ctfz .filter").evaluate((e) => e.getBoundingClientRect().top);
+  assert.ok(filterOben - linkUnten >= 20, `Abstand ${filterOben - linkUnten}px`);
 });
